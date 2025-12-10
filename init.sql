@@ -29,6 +29,7 @@ DROP TYPE IF EXISTS enum_role;
 -- ===============================================================
 -- ENUM：账号角色类型（root = 超管、manager = 管理员、user = 普通用户）
 -- ===============================================================
+-- 注意：PostgreSQL中的枚举类型语法与H2略有不同
 CREATE TYPE enum_role AS ENUM ('root', 'manager', 'user');
 
 
@@ -90,6 +91,7 @@ CREATE TABLE lines (
     FOREIGN KEY (nodedown) REFERENCES nodes(id) ON DELETE CASCADE
 );
 
+-- 注意：PostgreSQL中创建函数的语法稍有不同
 CREATE OR REPLACE FUNCTION check_nodeup_is_tag()
 RETURNS TRIGGER AS $$
 BEGIN
@@ -134,4 +136,3 @@ ALTER TABLE review
 ADD CONSTRAINT fk_review_kb
 FOREIGN KEY (kb_id) REFERENCES knowledge_base(id)
 ON DELETE CASCADE;
-
