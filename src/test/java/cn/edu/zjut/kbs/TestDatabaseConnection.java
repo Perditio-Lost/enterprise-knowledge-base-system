@@ -9,7 +9,7 @@ public class TestDatabaseConnection {
     public static void main(String[] args) {
         String url = "jdbc:postgresql://localhost:5432/knowledge_base";
         String user = "postgres";
-        String password = ""; // 根据配置文件设置的空密码
+        String password = "123456"; // 更新为正确的密码
 
         try {
             // 加载PostgreSQL JDBC驱动
