@@ -1,8 +1,9 @@
 package cn.edu.zjut.kbs.entity;
 
+import cn.edu.zjut.kbs.enums.RoleEnum;
 import jakarta.persistence.*;
 import lombok.Data;
-import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 
 @Data
 @Entity
@@ -10,27 +11,24 @@ import java.time.LocalDateTime;
 public class Account {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
+    private Integer id;
 
-    @Column(unique = true, nullable = false, length = 50)
+    @Column(nullable = false, unique = true)
     private String username;
 
-    @Column(name = "pwd_hash", nullable = false, length = 60)
-    private String passwordHash;
+    @Column(name = "pwd_hash", nullable = false)
+    private String pwdHash;
 
+    // --- Role 使用枚举 ---
     @Enumerated(EnumType.STRING)
-    @Column(nullable = false)
-    private Role role;
+    @Column(length = 20, nullable = false)
+    private RoleEnum role;
 
-    @Column(name = "created_at")
-    private LocalDateTime createdAt;
+    @Column(name = "created_at", updatable = false)
+    private OffsetDateTime createdAt;
 
-    public enum Role {
-        ROOT, MANAGER, USER
-    }
-    
     @PrePersist
-    protected void onCreate() {
-        createdAt = LocalDateTime.now();
+    public void prePersist() {
+        if (createdAt == null) createdAt = OffsetDateTime.now();
     }
 }
