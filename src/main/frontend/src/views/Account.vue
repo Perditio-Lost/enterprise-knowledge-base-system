@@ -1,5 +1,5 @@
 <template>
-  <div class="auth-page" :data-theme="theme">
+  <div class="auth-page" :data-theme="theme" ref="pageRef">
     <!-- Header（占位） -->
     <header class="auth-header" />
 
@@ -24,12 +24,12 @@
             <!-- Brand Back（注册态展示） -->
             <section class="glass-card brand-card brand-back">
               <div class="brand-content">
-                <h1>Welcome</h1>
+                <h1>Welcome!</h1>
+                <h2>Knowledge Base</h2>
                 <p>创建账号，开始你的知识之旅</p>
                 <p>一站式存储、检索、分享企业核心知识</p>
-                <p>Knowledge Base</p>
-                <p>
-                  <u><strong>让知识流转更顺畅，让工作决策更高效</strong></u>
+                <p class="slogan" draggable="false" >
+                  让知识流转更顺畅&nbsp;让工作决策更高效
                 </p>
               </div>
             </section>
@@ -116,7 +116,7 @@
 </template>
 
 <script setup>
-import { ref } from 'vue'
+import { ref, nextTick } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
 import {ElMessage} from "element-plus";
@@ -124,6 +124,7 @@ import {loginApi, registerApi} from "@/api/auth.js";
 
 const theme = ref('light')
 const isRegister = ref(false)
+const pageRef = ref(null)
 
 const role = ref('')
 const username = ref('')
@@ -138,8 +139,72 @@ const register = ref({
 const router = useRouter()
 const store = useUserStore()
 
-const toggleTheme = () => {
-  theme.value = theme.value === 'light' ? 'dark' : 'light'
+const toggleTheme = async (event) => {
+  const x = event.clientX
+  const y = event.clientY
+  
+  // 计算需要覆盖整个屏幕的圆形半径（增加额外余量确保覆盖边角）
+  const endRadius = Math.hypot(
+    Math.max(x, window.innerWidth - x),
+    Math.max(y, window.innerHeight - y)
+  ) * 1.5  // 增加50%的余量，确保完全覆盖
+
+  const oldTheme = theme.value
+  const newTheme = oldTheme === 'light' ? 'dark' : 'light'
+  
+  // 立即切换主题（让按钮文字立即更新）
+  theme.value = newTheme
+  
+  // 创建旧主题的页面副本作为遮罩
+  const oldThemeClone = pageRef.value.cloneNode(true)
+  oldThemeClone.setAttribute('data-theme', oldTheme)
+  oldThemeClone.style.cssText = `
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 9999;
+    pointer-events: none;
+  `
+  document.body.appendChild(oldThemeClone)
+  
+  // 创建新主题的圆形扩散层
+  const newThemeClone = pageRef.value.cloneNode(true)
+  newThemeClone.setAttribute('data-theme', newTheme)
+  newThemeClone.style.cssText = `
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10000;
+    pointer-events: none;
+    clip-path: circle(0px at ${x}px ${y}px);
+  `
+  document.body.appendChild(newThemeClone)
+  
+  // 强制重绘
+  await nextTick()
+  newThemeClone.offsetHeight
+  
+  // 添加过渡动画（使用更平滑的缓动函数）
+  newThemeClone.style.transition = 'clip-path 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
+  
+  // 触发圆形扩散动画（从小到大）
+  requestAnimationFrame(() => {
+    newThemeClone.style.clipPath = `circle(${endRadius}px at ${x}px ${y}px)`
+  })
+  
+  // 动画结束后清理
+  setTimeout(() => {
+    if (oldThemeClone.parentNode) {
+      document.body.removeChild(oldThemeClone)
+    }
+    if (newThemeClone.parentNode) {
+      document.body.removeChild(newThemeClone)
+    }
+  }, 800)
 }
 
 const login = async () => {
@@ -175,20 +240,27 @@ const login = async () => {
 }
 
 const submitRegister = async () => {
-  if (!username.value || !password.value || !role.value) {
+  if (!register.value.username || !register.value.password) {
     ElMessage.warning('请填写完整注册信息')
+    return
+  }
+
+  if (register.value.password !== register.value.confirm) {
+    ElMessage.warning('两次密码不一致')
     return
   }
 
   try {
     await registerApi({
-      username: username.value,
-      password: password.value,
-      role: role.value
+      username: register.value.username,
+      password: register.value.password,
+      role: 'user'  // 默认角色为普通用户
     })
 
     ElMessage.success('注册成功，请登录')
     isRegister.value = false
+    // 清空注册表单
+    register.value = { username: '', password: '', confirm: '' }
   } catch (err) {
     ElMessage.error(
         err.response?.data?.message || '注册失败'
@@ -196,6 +268,22 @@ const submitRegister = async () => {
   }
 }
 </script>
+
+<style>
+/* 引入方正楷体字体 */
+@import url('https://cdn.jsdelivr.net/npm/lxgw-wenkai-webfont@1.1.0/style.css');
+
+/* 全局重置，使用非 scoped 样式确保优先级 */
+html {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+
+body {
+  margin: 0 !important;
+  padding: 0 !important;
+}
+</style>
 
 <style scoped>
 /* =========================
@@ -242,6 +330,9 @@ const submitRegister = async () => {
       radial-gradient(700px at 80% 80%, rgba(99,102,241,0.15), transparent),
       var(--bg);
   color: var(--text-main);
+  transition: none;
+  position: relative;
+  overflow: hidden;
 }
 
 .auth-header {
@@ -258,13 +349,17 @@ const submitRegister = async () => {
 
 .card-grid {
   display: grid;
-  grid-template-columns: 420px 380px;
+  grid-template-columns: 420px 420px;
   gap: 32px;
+  width: 100%;
+  justify-content: center;
 }
 
 @media (max-width: 900px) {
   .card-grid {
     grid-template-columns: 1fr;
+    max-width: 420px;
+    padding: 0 16px;
   }
 }
 
@@ -301,7 +396,40 @@ const submitRegister = async () => {
   -moz-user-select: none;
   -ms-user-select: none;
   -webkit-touch-callout: none;
-  /* 保留点击事件，仅禁止拖拽 */
+}
+
+/* Slogan 样式 */
+.slogan {
+  position: relative;
+  font-size: 20px;
+  font-weight: 500;
+  font-family: 'LXGW WenKai', 'FZKai-Z03S', 'STKaiti', 'KaiTi', serif;
+  letter-spacing: 1px;
+  line-height: 1.8;
+  user-select: none;
+  background: linear-gradient(
+    120deg,
+    var(--primary),
+    #3b82f6,
+    #8b5cf6,
+    var(--primary)
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: gradient-shift 3s ease infinite;
+  padding: 8px 0;
+  margin-top: 12px;
+}
+
+@keyframes gradient-shift {
+  0%, 100% {
+    background-position: 0 50%;
+  }
+  50% {
+    background-position: 100% 50%;
+  }
 }
 
 /* =========================
@@ -309,11 +437,18 @@ const submitRegister = async () => {
 ========================= */
 .flip-wrapper {
   perspective: 1200px;
+  width: 420px;
+}
+
+@media (max-width: 900px) {
+  .flip-wrapper {
+    width: 100%;
+  }
 }
 
 .flip-card {
   position: relative;
-  width: 380px;
+  width: 100%;
   min-height: 420px;
   transform-style: preserve-3d;
   transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);
@@ -378,6 +513,17 @@ const submitRegister = async () => {
   cursor: pointer;
   font-size: 13px;
   color: var(--text-sub);
+  transition: all 0.3s ease;
+  z-index: 10;
+}
+
+.theme-toggle:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+}
+
+.theme-toggle:active {
+  transform: scale(0.95);
 }
 
 /* =========================
@@ -409,11 +555,18 @@ const submitRegister = async () => {
 ========================= */
 .brand-flip-wrapper {
   perspective: 1200px;
+  width: 420px;
+}
+
+@media (max-width: 900px) {
+  .brand-flip-wrapper {
+    width: 100%;
+  }
 }
 
 .brand-flip-card {
   position: relative;
-  width: 420px;
+  width: 100%;
   min-height: 420px;
   transform-style: preserve-3d;
   transition: transform 0.8s cubic-bezier(0.4, 0, 0.2, 1);

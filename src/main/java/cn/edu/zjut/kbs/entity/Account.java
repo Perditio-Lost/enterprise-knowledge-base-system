@@ -1,8 +1,11 @@
 package cn.edu.zjut.kbs.entity;
 
 import cn.edu.zjut.kbs.enums.RoleEnum;
+import cn.edu.zjut.kbs.util.DBEnumUtil;
 import jakarta.persistence.*;
 import lombok.Data;
+import org.hibernate.annotations.ColumnTransformer;
+
 import java.time.OffsetDateTime;
 
 @Data
@@ -16,12 +19,16 @@ public class Account {
     @Column(nullable = false, unique = true)
     private String username;
 
-    @Column(name = "pwd_hash", nullable = false)
+    @Column(name = "pwd_hash", nullable = false, length = 60)
     private String pwdHash;
 
     // --- Role 使用枚举 ---
-    @Enumerated(EnumType.STRING)
-    @Column(length = 20, nullable = false)
+    @Column(name = "role", nullable = false, columnDefinition = "enum_role")
+    @Convert(converter = DBEnumUtil.class)
+    @ColumnTransformer(
+            write = "?::enum_role",
+            read = "role::text"
+    )
     private RoleEnum role;
 
     @Column(name = "created_at", updatable = false)

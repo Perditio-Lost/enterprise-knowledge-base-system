@@ -1,10 +1,14 @@
 package cn.edu.zjut.kbs.login;
+import cn.edu.zjut.kbs.util.PasswordHashUtil;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Component;
 
 @Component
 public class PasswordValidator {
+    @Autowired
+    private PasswordHashUtil passwordHashUtil;
+
     public boolean validate(String input, String stored) {
-        if (input == null || stored == null) return false;
-        return input.equals(stored); // 这里做简单的哈希比对
+        return passwordHashUtil.verifyPassword(input, stored);
     }
 }
