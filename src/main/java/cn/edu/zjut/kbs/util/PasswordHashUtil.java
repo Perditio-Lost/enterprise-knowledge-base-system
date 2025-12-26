@@ -37,17 +37,4 @@ public class PasswordHashUtil {
         return encoder.matches(rawPassword, hashedPassword);
     }
 
-    /**
-     * 检查密码强度是否符合要求
-     * @param password 待检查的密码
-     * @return 如果符合要求返回 true
-     */
-    public boolean isPasswordStrong(String password) {
-        if (password == null || password.length() < 6) {
-            return false;
-        }
-        // 可以根据需要添加更多复杂度要求
-        // 例如：包含大小写字母、数字、特殊字符等
-        return true;
-    }
 }

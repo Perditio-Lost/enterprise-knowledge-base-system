@@ -69,8 +69,10 @@
                 登录
               </el-button>
 
-              <div class="switch" @click="isRegister = true">
-                没有账号？<span>注册</span>
+              <div class="switch">
+                <span @click="openForgotPasswordDialog">忘记密码</span>
+                <span class="divider">|</span>
+                <span @click="isRegister = true">注册账号</span>
               </div>
             </section>
 
@@ -94,7 +96,7 @@
                   placeholder="确认密码"
               />
 
-              <el-button size="large" type="primary" class="full" @click="submitRegister">
+              <el-button size="large" type="primary" class="full" @click="openEmailDialog">
                 注册
               </el-button>
 
@@ -112,19 +114,102 @@
     <footer class="auth-footer">
       © 2025 Knowledge Base System. All rights reserved.
     </footer>
+
+    <!-- 邮箱验证 Dialog -->
+    <el-dialog 
+      v-model="emailDialogVisible" 
+      title="绑定邮箱" 
+      width="400px" 
+      align-center
+      :modal="false"
+      class="email-dialog"
+    >
+      <el-form label-width="80px">
+        <el-form-item label="邮箱">
+          <el-input v-model="emailForm.email" type="email" placeholder="请输入邮箱" />
+        </el-form-item>
+        <el-form-item label="验证码">
+          <el-input v-model="emailForm.code" placeholder="请输入验证码">
+            <template #append>
+              <el-button @click="sendVerificationCode" :disabled="codeSending || countdown > 0">
+                {{ countdown > 0 ? `${countdown}秒后重试` : '发送' }}
+              </el-button>
+            </template>
+          </el-input>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="emailDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitRegisterWithEmail">注册</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 自定义模糊背景遮罩 -->
+    <transition name="blur-fade">
+      <div v-if="emailDialogVisible || forgotPasswordDialogVisible" class="blur-backdrop" @click="closeAllDialogs"></div>
+    </transition>
+
+    <!-- 忘记密码 Dialog -->
+    <el-dialog 
+      v-model="forgotPasswordDialogVisible" 
+      title="重置密码" 
+      width="400px" 
+      align-center
+      :modal="false"
+      class="email-dialog"
+    >
+      <el-form label-width="80px">
+        <el-form-item label="用户名">
+          <el-input v-model="forgotPasswordForm.username" placeholder="请输入用户名" />
+        </el-form-item>
+        <el-form-item label="邮箱">
+          <el-input v-model="forgotPasswordForm.email" type="email" placeholder="请输入绑定的邮箱" />
+        </el-form-item>
+        <el-form-item label="验证码">
+          <el-input v-model="forgotPasswordForm.code" placeholder="请输入验证码">
+            <template #append>
+              <el-button @click="sendForgotPasswordCode" :disabled="forgotCodeSending || forgotCountdown > 0">
+                {{ forgotCountdown > 0 ? `${forgotCountdown}秒后重试` : '发送' }}
+              </el-button>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="新密码">
+          <el-input v-model="forgotPasswordForm.newPassword" type="password" placeholder="请输入新密码" />
+        </el-form-item>
+        <el-form-item label="确认密码">
+          <el-input v-model="forgotPasswordForm.confirmPassword" type="password" placeholder="请再次输入密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="forgotPasswordDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitResetPassword">重置密码</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, nextTick } from 'vue'
+import { ref, nextTick, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useUserStore } from '@/store/user'
-import {ElMessage} from "element-plus";
-import {loginApi, registerApi} from "@/api/auth.js";
+import { ElMessage } from "element-plus";
+import { loginApi, registerApi, resetPasswordApi } from "@/api/auth.js";
+import { sendVerificationCodeApi } from '@/api/email'
 
 const theme = ref('light')
 const isRegister = ref(false)
 const pageRef = ref(null)
+
+// 同步主题到 HTML 根元素，让 Dialog 能获取 CSS 变量
+watch(theme, (newTheme) => {
+  document.documentElement.setAttribute('data-theme', newTheme)
+}, { immediate: true })
+
+onMounted(() => {
+  // 初始化时设置主题
+  document.documentElement.setAttribute('data-theme', theme.value)
+})
 
 const role = ref('')
 const username = ref('')
@@ -135,6 +220,26 @@ const register = ref({
   password: '',
   confirm: ''
 })
+
+const emailDialogVisible = ref(false)
+const emailForm = ref({
+  email: '',
+  code: ''
+})
+const codeSending = ref(false)
+const countdown = ref(0)
+
+// 忘记密码相关
+const forgotPasswordDialogVisible = ref(false)
+const forgotPasswordForm = ref({
+  username: '',
+  email: '',
+  code: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+const forgotCodeSending = ref(false)
+const forgotCountdown = ref(0)
 
 const router = useRouter()
 const store = useUserStore()
@@ -233,15 +338,14 @@ const login = async () => {
 
     await router.push('/')
   } catch (err) {
-    ElMessage.error(
-        err.response?.data?.message || '登录失败'
-    )
+    ElMessage.error(err.message || '登录失败')
   }
 }
 
-const submitRegister = async () => {
+// 打开邮箱验证弹窗
+const openEmailDialog = () => {
   if (!register.value.username || !register.value.password) {
-    ElMessage.warning('请填写完整注册信息')
+    ElMessage.warning('请填写用户名和密码')
     return
   }
 
@@ -250,21 +354,152 @@ const submitRegister = async () => {
     return
   }
 
+  emailDialogVisible.value = true
+}
+
+// 发送验证码
+const sendVerificationCode = async () => {
+  if (!emailForm.value.email) {
+    ElMessage.warning('请输入邮箱')
+    return
+  }
+
+  // 邮箱格式验证
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailRegex.test(emailForm.value.email)) {
+    ElMessage.warning('邮箱格式不正确')
+    return
+  }
+
+  try {
+    codeSending.value = true
+    await sendVerificationCodeApi(emailForm.value.email)
+    ElMessage.success('验证码已发送，请查收邮件')
+    
+    // 开始倒计时
+    countdown.value = 60
+    const timer = setInterval(() => {
+      countdown.value--
+      if (countdown.value <= 0) {
+        clearInterval(timer)
+      }
+    }, 1000)
+  } catch (err) {
+    ElMessage.error(err.message || '发送验证码失败')
+  } finally {
+    codeSending.value = false
+  }
+}
+
+// 提交注册（带邮箱验证）
+const submitRegisterWithEmail = async () => {
+  if (!emailForm.value.email || !emailForm.value.code) {
+    ElMessage.warning('请填写邮箱和验证码')
+    return
+  }
+
   try {
     await registerApi({
       username: register.value.username,
       password: register.value.password,
-      role: 'user'  // 默认角色为普通用户
+      role: 'user',
+      email: emailForm.value.email,
+      code: emailForm.value.code
     })
 
     ElMessage.success('注册成功，请登录')
+    emailDialogVisible.value = false
     isRegister.value = false
-    // 清空注册表单
+    
+    // 清空表单
     register.value = { username: '', password: '', confirm: '' }
+    emailForm.value = { email: '', code: '' }
   } catch (err) {
-    ElMessage.error(
-        err.response?.data?.message || '注册失败'
-    )
+    // 响应拦截器会抛出 Error 对象，直接获取 message
+    ElMessage.error(err.message || '注册失败')
+  }
+}
+
+// 关闭所有 Dialog
+const closeAllDialogs = () => {
+  emailDialogVisible.value = false
+  forgotPasswordDialogVisible.value = false
+}
+
+// 打开忘记密码弹窗
+const openForgotPasswordDialog = () => {
+  forgotPasswordDialogVisible.value = true
+}
+
+// 发送忘记密码验证码
+const sendForgotPasswordCode = async () => {
+  if (!forgotPasswordForm.value.email) {
+    ElMessage.warning('请输入邮箱')
+    return
+  }
+
+  // 邮箱格式验证
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (!emailRegex.test(forgotPasswordForm.value.email)) {
+    ElMessage.warning('邮箱格式不正确')
+    return
+  }
+
+  try {
+    forgotCodeSending.value = true
+    await sendVerificationCodeApi(forgotPasswordForm.value.email)
+    ElMessage.success('验证码已发送，请查收邮件')
+    
+    // 开始倒计时
+    forgotCountdown.value = 60
+    const timer = setInterval(() => {
+      forgotCountdown.value--
+      if (forgotCountdown.value <= 0) {
+        clearInterval(timer)
+      }
+    }, 1000)
+  } catch (err) {
+    ElMessage.error(err.message || '发送验证码失败')
+  } finally {
+    forgotCodeSending.value = false
+  }
+}
+
+// 提交重置密码
+const submitResetPassword = async () => {
+  const form = forgotPasswordForm.value
+  
+  if (!form.username || !form.email || !form.code || !form.newPassword || !form.confirmPassword) {
+    ElMessage.warning('请填写所有字段')
+    return
+  }
+
+  if (form.newPassword !== form.confirmPassword) {
+    ElMessage.warning('两次密码不一致')
+    return
+  }
+
+  try {
+    await resetPasswordApi({
+      username: form.username,
+      email: form.email,
+      code: form.code,
+      newPassword: form.newPassword
+    })
+
+    ElMessage.success('密码重置成功，请登录')
+    forgotPasswordDialogVisible.value = false
+    
+    // 清空表单
+    forgotPasswordForm.value = {
+      username: '',
+      email: '',
+      code: '',
+      newPassword: '',
+      confirmPassword: ''
+    }
+  } catch (err) {
+    ElMessage.error(err.message || '重置密码失败')
   }
 }
 </script>
@@ -283,16 +518,78 @@ body {
   margin: 0 !important;
   padding: 0 !important;
 }
+
+/* =========================
+   Select 下拉菜单样式（全局）
+========================= */
+/* 暗色模式下拉框 */
+html[data-theme='dark'] .el-select-dropdown {
+  background: #161b22 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14) !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6) !important;
+}
+
+html[data-theme='dark'] .el-select-dropdown__item {
+  color: #e6edf3 !important;
+}
+
+html[data-theme='dark'] .el-select-dropdown__item:hover {
+  background: rgba(59, 130, 246, 0.15) !important;
+}
+
+html[data-theme='dark'] .el-select-dropdown__item.selected {
+  color: #3b82f6 !important;
+  background: rgba(59, 130, 246, 0.2) !important;
+}
+
+html[data-theme='dark'] .el-select-dropdown__item.hover {
+  background: rgba(59, 130, 246, 0.15) !important;
+}
+
+/* 亮色模式下拉框 */
+html[data-theme='light'] .el-select-dropdown {
+  background: #ffffff !important;
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15) !important;
+}
+
+html[data-theme='light'] .el-select-dropdown__item {
+  color: #0f172a !important;
+}
+
+html[data-theme='light'] .el-select-dropdown__item:hover {
+  background: rgba(37, 99, 235, 0.08) !important;
+}
+
+html[data-theme='light'] .el-select-dropdown__item.selected {
+  color: #2563eb !important;
+  background: rgba(37, 99, 235, 0.12) !important;
+}
+
+/* Popper 容器 */
+html[data-theme='dark'] .el-popper.is-light {
+  background: #161b22 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
+  background: #161b22 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
 </style>
 
 <style scoped>
 /* =========================
    Theme Variables
 ========================= */
+/* 全局变量，确保 Dialog 也能访问 */
+:root[data-theme='light'],
 .auth-page[data-theme='light'] {
   --bg: #f5f7fb;
   --card-bg: rgba(255, 255, 255, 0.6);
+  --dialog-bg: #f5f7fb;
   --border: rgba(0, 0, 0, 0.06);
+  --dialog-border: rgba(0, 0, 0, 0.15);
   --text-main: #0f172a;
   --text-sub: #475569;
   --primary: #2563eb;
@@ -303,10 +600,13 @@ body {
   --el-text-color-regular: #0f172a;
 }
 
+:root[data-theme='dark'],
 .auth-page[data-theme='dark'] {
   --bg: #0d1117;
   --card-bg: rgba(22, 27, 34, 0.72);
+  --dialog-bg: #0d1117;
   --border: rgba(255, 255, 255, 0.08);
+  --dialog-border: rgba(255, 255, 255, 0.2);
   --text-main: #e6edf3;
   --text-sub: #9da7b3;
   --primary: #3b82f6;
@@ -316,6 +616,11 @@ body {
   --el-border-color: rgba(255, 255, 255, 0.14);
   --el-text-color-regular: #e6edf3;
   --el-text-color-placeholder: #7d8590;
+  
+  /* Select 下拉框样式 */
+  --el-bg-color-overlay: #161b22;
+  --el-fill-color-light: rgba(255, 255, 255, 0.08);
+  --el-text-color-primary: #e6edf3;
 }
 
 /* =========================
@@ -478,9 +783,23 @@ body {
 }
 
 .login-card :deep(.el-input),
-.login-card :deep(.el-select),
+.login-card :deep(.el-select) {
+  margin-bottom: 16px;
+}
+
 .login-card :deep(.el-button) {
   margin-bottom: 16px;
+}
+
+/* 登录/注册按钮样式修复 */
+.login-card :deep(.el-button--primary) {
+  background: var(--primary) !important;
+  border-color: var(--primary) !important;
+  color: #ffffff !important;
+}
+
+.login-card :deep(.el-button--primary:hover) {
+  opacity: 0.9;
 }
 
 .full {
@@ -491,11 +810,24 @@ body {
   text-align: center;
   font-size: 14px;
   color: var(--text-sub);
-  cursor: pointer;
+  user-select: none;
 }
 
-.switch span {
+.switch span:not(.divider) {
   color: var(--primary);
+  cursor: pointer;
+  transition: all 0.3s;
+}
+
+.switch span:not(.divider):hover {
+  opacity: 0.7;
+}
+
+.switch .divider {
+  margin: 0 12px;
+  color: var(--text-sub);
+  opacity: 0.5;
+  cursor: default;
 }
 
 /* =========================
@@ -586,6 +918,161 @@ body {
 
 .brand-back {
   transform: rotateY(180deg);
+}
+
+/* =========================
+   Email Dialog 模糊背景
+========================= */
+/* 自定义模糊背景遮罩 */
+.blur-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  backdrop-filter: blur(12px) brightness(0.7);
+  -webkit-backdrop-filter: blur(12px) brightness(0.7);
+  background: rgba(0, 0, 0, 0.2);
+  transition: all 0.3s ease;
+}
+
+/* 模糊背景淡入淡出动画 */
+.blur-fade-enter-active,
+.blur-fade-leave-active {
+  transition: all 0.3s ease;
+}
+
+.blur-fade-enter-from,
+.blur-fade-leave-to {
+  opacity: 0;
+  backdrop-filter: blur(0px) brightness(1);
+  -webkit-backdrop-filter: blur(0px) brightness(1);
+}
+
+/* Dialog 卡片样式 */
+:deep(.email-dialog) {
+  /* 隐藏默认遮罩 */
+  .el-overlay {
+    display: none;
+  }
+}
+
+/* Dialog 容器 */
+.email-dialog :deep(.el-dialog) {
+  z-index: 2001 !important;
+  background-color: var(--dialog-bg) !important;
+  border: 3px solid var(--dialog-border);
+  border-radius: 20px;
+  box-shadow: 
+    0 30px 60px rgba(0, 0, 0, 0.5),
+    0 15px 30px rgba(0, 0, 0, 0.3),
+    inset 0 2px 4px rgba(255, 255, 255, 0.15),
+    inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+  padding: 0;
+  outline: 2px solid rgba(255, 255, 255, 0.15);
+  outline-offset: -5px;
+  position: relative;
+}
+
+/* 顶部高光效果 */
+.email-dialog :deep(.el-dialog)::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    rgba(255, 255, 255, 0.3) 50%,
+    transparent
+  );
+  border-radius: 20px 20px 0 0;
+}
+
+/* Dialog 头部 */
+.email-dialog :deep(.el-dialog__header) {
+  padding: 24px 32px 16px;
+  margin: 0;
+  background-color: var(--dialog-bg) !important;
+
+}
+
+.email-dialog :deep(.el-dialog__title) {
+  color: var(--text-main);
+  font-size: 20px;
+  font-weight: 600;
+}
+
+/* Dialog 关闭按钮 */
+.email-dialog :deep(.el-dialog__headerbtn) {
+  top: 20px;
+  right: 20px;
+}
+
+.email-dialog :deep(.el-dialog__close) {
+  color: var(--text-sub);
+  font-size: 20px;
+}
+
+.email-dialog :deep(.el-dialog__close:hover) {
+  color: var(--text-main);
+}
+
+/* Dialog 主体 */
+.email-dialog :deep(.el-dialog__body) {
+  padding: 16px 32px 24px;
+  color: var(--text-main);
+  background: transparent !important;
+}
+
+/* Dialog 底部 */
+.email-dialog :deep(.el-dialog__footer) {
+  padding: 1rem 0.5rem;
+  border-top: 1px solid var(--border);
+  background: transparent !important;
+}
+
+/* Form 样式 */
+.email-dialog :deep(.el-form-item__label) {
+  color: var(--text-main);
+}
+
+/* Input 样式 */
+.email-dialog :deep(.el-input__wrapper) {
+  background: var(--el-fill-color-blank);
+  border: 1px solid var(--el-border-color);
+  box-shadow: none;
+}
+
+.email-dialog :deep(.el-input__wrapper:hover) {
+  border-color: var(--primary);
+}
+
+.email-dialog :deep(.el-input__wrapper.is-focus) {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 1px var(--primary) inset;
+}
+
+.email-dialog :deep(.el-input__inner) {
+  color: var(--text-main);
+}
+
+.email-dialog :deep(.el-input__inner::placeholder) {
+  color: var(--text-sub);
+}
+
+/* Button 样式（只影响 Dialog 内的按钮）*/
+.email-dialog :deep(.el-button) {
+  border-radius: 8px;
+}
+
+.email-dialog :deep(.el-button--primary) {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.email-dialog :deep(.el-button--primary:hover) {
+  opacity: 0.9;
 }
 
 </style>
