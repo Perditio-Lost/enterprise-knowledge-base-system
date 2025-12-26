@@ -325,19 +325,31 @@ const login = async () => {
       role: role.value
     })
 
-    // 根据你的后端返回结构调整
-    const data = res.data.data
+    console.log('登录响应:', res)  // 调试信息
+    console.log('res.data:', res.data)  // 调试信息
+
+    // 响应拦截器返回的是 Result 对象 { code, message, data }
+    // data 才是真正的业务数据
+    const data = res.data  // res.data 包含 { token, username, role, userId }
+    
+    if (!data) {
+      throw new Error('登录响应数据为空')
+    }
+    
     const token = data.token
     const roleFromServer = data.role
+    const usernameFromServer = data.username
+    const userId = data.userId
 
-    // 存 Pinia / Vuex
-    store.login(token, roleFromServer)
+    console.log('Token:', token)  // 调试信息
 
-    // 本地持久化
-    localStorage.setItem('token', token)
+    // 存 Pinia
+    store.login(token, roleFromServer, usernameFromServer, userId)
 
-    await router.push('/')
+    ElMessage.success('登录成功')
+    await router.push('/dashboard')
   } catch (err) {
+    console.error('登录错误:', err)  // 调试信息
     ElMessage.error(err.message || '登录失败')
   }
 }

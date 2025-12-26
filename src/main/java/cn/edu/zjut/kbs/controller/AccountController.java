@@ -31,11 +31,10 @@ public class AccountController {
     }
 
     @PostMapping("/login")
-    public Result<Account> login(@RequestBody LoginRequest req) {
+    public Result<Map<String, Object>> login(@RequestBody LoginRequest req) {
         try {
-            Account acc = accountService.loginAccount(req.getUsername(), req.getPassword(), req.getRole());
-            acc.setPwdHash(null); // 安全处理
-            return Result.success(acc);
+            Map<String, Object> loginResult = accountService.loginAccount(req.getUsername(), req.getPassword(), req.getRole());
+            return Result.success(loginResult);
         } catch (Exception e) { 
             return Result.error(e.getMessage()); 
         }
