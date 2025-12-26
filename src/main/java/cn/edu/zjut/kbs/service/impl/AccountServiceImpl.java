@@ -43,7 +43,7 @@ public class AccountServiceImpl implements AccountService {
         
         // 2. 验证邮箱验证码（在保存前完成）
         if (email != null && code != null) {
-            if (emailCodeService.verifyCode(email, code)) {
+            if (!emailCodeService.verifyCode(email, code)) {  // 改为 !
                 throw new RuntimeException("验证码错误或已过期");
             }
         }
@@ -124,7 +124,7 @@ public class AccountServiceImpl implements AccountService {
         }
         
         // 3. 验证验证码
-        if (emailCodeService.verifyCode(email, code)) {
+        if (!emailCodeService.verifyCode(email, code)) {  // 改为 !
             throw new RuntimeException("验证码错误或已过期");
         }
         
