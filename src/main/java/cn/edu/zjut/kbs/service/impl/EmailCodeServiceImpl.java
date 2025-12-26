@@ -45,7 +45,7 @@ public class EmailCodeServiceImpl implements EmailCodeService {
         if (cachedCode == null) {
             return false;
         }
-        return !cachedCode.equals(code);
+        return cachedCode.equals(code);
     }
     
     @Override
