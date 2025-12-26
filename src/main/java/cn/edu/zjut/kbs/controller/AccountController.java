@@ -20,8 +20,8 @@ public class AccountController {
     @PostMapping("/register")
     public Result<Account> register(@RequestBody RegisterRequest req) {
         try {
-            log.info("收到注册请求: username={}, role={}", req.getUsername(), req.getRole());
-            Account account = accountService.registerAccount(req.getUsername(), req.getPassword(), req.getRole());
+            log.info("收到注册请求: username={}, role={}, email={}", req.getUsername(), req.getRole(), req.getEmail());
+            Account account = accountService.registerAccount(req.getUsername(), req.getPassword(), req.getRole(), req.getEmail(), req.getCode());
             log.info("注册成功: id={}, username={}", account.getId(), account.getUsername());
             return Result.success(account);
         } catch (Exception e) {
@@ -70,5 +70,18 @@ public class AccountController {
     @GetMapping("/monitor")
     public Result<Map<String, Object>> monitor() {
         return Result.success(accountService.getSystemMonitoringInfo());
+    }
+
+    @PostMapping("/reset-password")
+    public Result<String> resetPassword(@RequestBody ResetPasswordRequest req) {
+        try {
+            log.info("收到重置密码请求: username={}, email={}", req.getUsername(), req.getEmail());
+            accountService.resetPassword(req.getUsername(), req.getEmail(), req.getCode(), req.getNewPassword());
+            log.info("密码重置成功: username={}", req.getUsername());
+            return Result.success("密码重置成功");
+        } catch (Exception e) {
+            log.error("密码重置失败: {}", e.getMessage(), e);
+            return Result.error(e.getMessage());
+        }
     }
 }

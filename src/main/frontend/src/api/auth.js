@@ -39,3 +39,8 @@ export function getAccountListApi() {
 export function getSystemMonitorApi() {
     return request.get('/api/account/monitor')
 }
+
+// 重置密码（忘记密码）
+export function resetPasswordApi(data) {
+    return request.post('/api/account/reset-password', data)
+}
