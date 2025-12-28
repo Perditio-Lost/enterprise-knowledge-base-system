@@ -22,7 +22,7 @@ See [Vite Configuration Reference](https://vite.dev/config/).
 ## Project Setup
 
 ```sh
-npm install
+node -v
 ```
 
 ### Compile and Hot-Reload for Development
