@@ -92,15 +92,7 @@ public class FileParsingService {
     }
 
     private String parseDocFile(MultipartFile file) throws IOException {
-        BodyContentHandler handler = new BodyContentHandler(-1);
-        Metadata metadata = new Metadata();
-        try (InputStream inputStream = file.getInputStream()) {
-            OfficeParser parser = new OfficeParser();
-            parser.parse(inputStream, handler, metadata, new ParseContext());
-        } catch (SAXException | TikaException e) {
-            throw new IOException("DOC文件解析失败: " + e.getMessage(), e);
-        }
-        return handler.toString();
+        return parseWithTika(file);
     }
 
     private String parseDocxFile(MultipartFile file) throws IOException {
