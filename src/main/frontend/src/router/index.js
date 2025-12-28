@@ -1,6 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import Dashboard from '../views/Dashboard.vue'
-import FileUpload from '../views/KnowledgeUpload.vue'  // 保持引用原文件名，但组件内部已更新
+import FileUpload from '../views/FileUpload.vue'  // 更新组件引用
 
 const routes = [
   {
