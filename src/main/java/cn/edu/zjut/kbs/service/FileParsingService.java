@@ -1,12 +1,10 @@
 package cn.edu.zjut.kbs.service;
 
-import org.apache.tika.Tika;
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.AutoDetectParser;
 import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
-import org.apache.tika.parser.microsoft.OfficeParser;
 import org.apache.tika.parser.pdf.PDFParser;
 import org.apache.tika.sax.BodyContentHandler;
 import org.springframework.stereotype.Service;
@@ -15,10 +13,10 @@ import org.xml.sax.SAXException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 
 @Service
 public class FileParsingService {
-    private final Tika tika = new Tika();
 
     public String parseFile(MultipartFile file) throws IOException {
         String fileName = file.getOriginalFilename();
@@ -29,34 +27,20 @@ public class FileParsingService {
         String extension = getFileExtension(fileName).toLowerCase();
 
         try {
-            switch (extension) {
-                case "txt":
-                    return parseTxtFile(file);
-                case "pdf":
-                    return parsePdfFile(file);
-                case "doc":
-                    return parseDocFile(file);
-                case "docx":
-                    return parseDocxFile(file);
-                case "xls":
-                    return parseXlsFile(file);
-                case "xlsx":
-                    return parseXlsxFile(file);
-                case "ppt":
-                    return parsePptFile(file);
-                case "pptx":
-                    return parsePptxFile(file);
-                case "html":
-                case "htm":
-                    return parseHtmlFile(file);
-                case "xml":
-                    return parseXmlFile(file);
-                case "md":
-                    return parseMdFile(file);
-                default:
-                    // 使用Tika自动检测并解析
-                    return parseWithTika(file);
-            }
+            return switch (extension) {
+                case "txt" -> parseTxtFile(file);
+                case "pdf" -> parsePdfFile(file);
+                case "doc" -> parseDocFile(file);
+                case "docx" -> parseDocxFile(file);
+                case "xls" -> parseXlsFile(file);
+                case "xlsx" -> parseXlsxFile(file);
+                case "ppt" -> parsePptFile(file);
+                case "pptx" -> parsePptxFile(file);
+                case "html", "htm" -> parseHtmlFile(file);
+                case "xml" -> parseXmlFile(file);
+                case "md" -> parseMdFile(file);
+                default -> parseWithTika(file);
+            };
         } catch (Exception e) {
             // 如果特定格式解析失败，尝试使用Tika通用解析
             return parseWithTika(file);
@@ -76,7 +60,7 @@ public class FileParsingService {
     }
 
     private String parseTxtFile(MultipartFile file) throws IOException {
-        return new String(file.getBytes(), "UTF-8");
+        return new String(file.getBytes(), StandardCharsets.UTF_8);
     }
 
     private String parsePdfFile(MultipartFile file) throws IOException {
