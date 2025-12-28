@@ -6,7 +6,7 @@ import request from './request'
  * @returns {Promise}
  */
 export const sendVerificationCodeApi = (email) => {
-  return request.post('/api/email/send-code', {
+  return request.post('/email/send-code', {
     email
   })
 }

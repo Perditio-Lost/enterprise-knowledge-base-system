@@ -41,13 +41,22 @@ public class JwtUtil {
      * @param username 用户名
      * @param role 用户角色
      * @param userId 用户ID
+     * @param email 邮箱
+     * @param avatarUrl 头像URL
+     * @param fullName 全名
+     * @param birthday 生日
      * @return JWT Token
      */
-    public String generateToken(String username, String role, Integer userId) {
+    public String generateToken(String username, String role, Integer userId, 
+                                String email, String avatarUrl, String fullName, String birthday) {
         Map<String, Object> claims = new HashMap<>();
         claims.put("username", username);
         claims.put("role", role);
         claims.put("userId", userId);
+        claims.put("email", email != null ? email : "");
+        claims.put("avatarUrl", avatarUrl != null ? avatarUrl : "");
+        claims.put("fullName", fullName != null ? fullName : "");
+        claims.put("birthday", birthday != null ? birthday : "");
         
         return Jwts.builder()
                 .setClaims(claims)
@@ -77,6 +86,34 @@ public class JwtUtil {
      */
     public Integer getUserIdFromToken(String token) {
         return (Integer) getClaimsFromToken(token).get("userId");
+    }
+
+    /**
+     * 从 Token 中获取邮箱
+     */
+    public String getEmailFromToken(String token) {
+        return (String) getClaimsFromToken(token).get("email");
+    }
+
+    /**
+     * 从 Token 中获取头像URL
+     */
+    public String getAvatarUrlFromToken(String token) {
+        return (String) getClaimsFromToken(token).get("avatarUrl");
+    }
+
+    /**
+     * 从 Token 中获取全名
+     */
+    public String getFullNameFromToken(String token) {
+        return (String) getClaimsFromToken(token).get("fullName");
+    }
+
+    /**
+     * 从 Token 中获取生日
+     */
+    public String getBirthdayFromToken(String token) {
+        return (String) getClaimsFromToken(token).get("birthday");
     }
 
     /**
