@@ -1,5 +1,6 @@
 package cn.edu.zjut.kbs.service;
 
+import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.exception.TikaException;
 import org.apache.tika.metadata.Metadata;
 import org.apache.tika.parser.AutoDetectParser;
@@ -15,19 +16,22 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
+@Slf4j
 @Service
 public class FileParsingService {
 
     public String parseFile(MultipartFile file) throws IOException {
         String fileName = file.getOriginalFilename();
         if (fileName == null) {
+            log.warn("文件名为空");
             throw new IllegalArgumentException("文件名不能为空");
         }
 
         String extension = getFileExtension(fileName).toLowerCase();
+        log.info("开始解析文件: {}, 格式: {}", fileName, extension);
 
         try {
-            return switch (extension) {
+            String result = switch (extension) {
                 case "txt" -> parseTxtFile(file);
                 case "pdf" -> parsePdfFile(file);
                 case "doc" -> parseDocFile(file);
@@ -41,9 +45,15 @@ public class FileParsingService {
                 case "md" -> parseMdFile(file);
                 default -> parseWithTika(file);
             };
+            
+            log.info("文件解析完成: {}, 解析内容长度: {}", fileName, result.length());
+            return result;
         } catch (Exception e) {
+            log.warn("特定格式解析失败，使用Tika通用解析: {}", e.getMessage());
             // 如果特定格式解析失败，尝试使用Tika通用解析
-            return parseWithTika(file);
+            String result = parseWithTika(file);
+            log.info("Tika通用解析完成: {}, 解析内容长度: {}", fileName, result.length());
+            return result;
         }
     }
 
