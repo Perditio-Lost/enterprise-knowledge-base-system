@@ -49,6 +49,7 @@
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
         <div class="el-upload__text">将文件拖到此处，或 <em>点击上传</em></div>
+        <div class="el-upload__tip">支持的格式：TXT、PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、HTML、HTM、XML、MD 等</div>
       </el-upload>
 
       <div v-if="fileList.length > 0" class="progress-list">
@@ -72,11 +73,16 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import { Close, UploadFilled } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import { uploadFileApi, checkDocumentInRedisApi } from '@/api/file'
+import { useUserStore } from '@/store/user'
 
 const form = reactive({ title: '', tags: [] as string[], keywords: '' })
 const tagInput = ref('')
 const tagInputRef = ref<HTMLInputElement | null>(null)
 const fileList = ref<any[]>([])
+
+const userStore = useUserStore()
 
 const addTag = () => {
   const val = tagInput.value.trim()
@@ -91,7 +97,75 @@ const handleTagBackspace = () => {
 }
 const focusTagInput = () => tagInputRef.value?.focus()
 const handleFileChange = (file: any, currentFileList: any[]) => fileList.value = currentFileList
-const submitUpload = () => console.log('Submit:', form, fileList.value)
+
+const submitUpload = async () => {
+  console.log('新的上传函数被调用');
+  if (fileList.value.length === 0) {
+    ElMessage.warning('请选择要上传的文件')
+    return
+  }
+  
+  // 根据免登录功能测试偏好，暂时跳过登录检查
+  // if (!userStore.username) {
+  //   ElMessage.error('请先登录')
+  //   return
+  // }
+  
+  // 遍历文件列表，逐个上传
+  for (const file of fileList.value) {
+    console.log('正在处理文件:', file.name);
+    try {
+      // 更新文件上传进度
+      file.percentage = 0
+      
+      // 在免登录模式下使用默认用户名
+      const username = userStore.username || 'anonymous';
+      console.log('使用用户名:', username);
+      const response = await uploadFileApi(file.raw, username)
+      console.log('API响应:', response);
+      
+      if (response.code === 200) {
+        file.percentage = 100
+        ElMessage.success(`${file.name} 上传成功`)
+        
+        // 获取文档ID并检查Redis存储状态
+        const documentId = response.data.id;
+        if (documentId) {
+          try {
+            const redisCheck = await checkDocumentInRedisApi(documentId);
+            if (redisCheck.code === 200 && redisCheck.data.existsInRedis) {
+              console.log(`${file.name} 已成功存储到Redis`);
+              console.log('文档ID:', documentId);
+              console.log('内容预览:', redisCheck.data.contentPreview);
+              console.log('内容长度:', redisCheck.data.contentLength);
+              
+              // 在界面上显示Redis存储信息
+              ElMessage.info(`${file.name} 已存入Redis，长度: ${redisCheck.data.contentLength} 字符`);
+            } else {
+              console.log(`${file.name} 未在Redis中找到`);
+              ElMessage.warning(`${file.name} 上传成功但未在Redis中找到`);
+            }
+          } catch (redisError) {
+            console.error('检查Redis存储状态时出错:', redisError);
+            ElMessage.warning(`${file.name} 上传成功但无法检查Redis状态`);
+          }
+        }
+      } else {
+        ElMessage.error(`${file.name} 上传失败: ${response.message || '未知错误'}`)
+      }
+    } catch (error) {
+      console.error('上传错误:', error)
+      // 防止XSS，对文件名进行基本处理
+      const sanitizedName = file.name ? file.name.replace(/[<>'"&]/g, (match) => {
+        const escapeMap = {'<': '&lt;', '>': '&gt;', "'": '&#x27;', '"': '&quot;', '&': '&amp;'};
+        return escapeMap[match];
+      }) : '未知文件';
+      ElMessage.error(`${sanitizedName} 上传失败`)
+    }
+  }
+  console.log('上传流程完成');
+}
+
 const handleCancel = () => {
   // 清空逻辑
   form.title = ''

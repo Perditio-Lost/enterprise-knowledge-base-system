@@ -20,6 +20,10 @@ public class RedisUtil {
      */
     public void set(String key, String value, long timeout, TimeUnit unit) {
         redisTemplate.opsForValue().set(key, value, timeout, unit);
+        // 打印Redis中存储的内容
+        if (value != null && value.length() > 0) {
+            System.out.println("Redis存储: " + value);
+        }
     }
     
     /**
@@ -41,5 +45,12 @@ public class RedisUtil {
      */
     public boolean hasKey(String key) {
         return redisTemplate.hasKey(key);
+    }
+    
+    /**
+     * 获取匹配模式的键
+     */
+    public java.util.Set<String> getKeys(String pattern) {
+        return redisTemplate.keys(pattern);
     }
 }

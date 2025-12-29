@@ -22,7 +22,7 @@
 
 ### 上传文件
 ```
-POST /api/files/upload
+POST /api/fileupload/upload
 Content-Type: multipart/form-data
 ```
 
@@ -50,7 +50,7 @@ Content-Type: multipart/form-data
 
 ### 获取文件列表
 ```
-GET /api/files/list?username={username}
+GET /api/fileupload/list?username={username}
 ```
 
 **响应:**

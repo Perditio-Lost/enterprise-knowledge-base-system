@@ -1,23 +1,20 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.entity.FileDocument;
-import cn.edu.zjut.kbs.service.FileDocumentService;
+import cn.edu.zjut.kbs.service.FileService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
-import java.util.List;
-
 @RestController
-@RequestMapping("/api/files")
-public class FileDocumentController {
+@RequestMapping("/api/fileupload")
+public class FileUploadController {
     
     @Autowired
-    private FileDocumentService fileDocumentService;
+    private FileService fileService;
     
     @PostMapping("/upload")
-    public Result<FileDocument> uploadFileDocument(
+    public Result<String> fileUpload(
             @RequestParam("file") MultipartFile file,
             @RequestParam("username") String username) {
         try {
@@ -29,20 +26,19 @@ public class FileDocumentController {
                 return Result.error("文件名不能为空");
             }
             
-            FileDocument document = fileDocumentService.uploadAndParse(file, username);
-            return Result.success(document);
+            String result = fileService.fileUpload(file, username);
+            return Result.success(result);
         } catch (Exception e) {
             return Result.error("文件上传失败: " + e.getMessage());
         }
     }
     
     @GetMapping("/list")
-    public Result<List<FileDocument>> getFileDocuments(@RequestParam("username") String username) {
+    public Result<String> getFiles(@RequestParam("username") String username) {
         try {
-            List<FileDocument> documents = fileDocumentService.getDocumentsByUser(username);
-            return Result.success(documents);
+            return Result.success("当前功能仅存储到Redis，不提供文件列表功能");
         } catch (Exception e) {
-            return Result.error("获取文档列表失败: " + e.getMessage());
+            return Result.error("获取文件列表失败: " + e.getMessage());
         }
     }
 }

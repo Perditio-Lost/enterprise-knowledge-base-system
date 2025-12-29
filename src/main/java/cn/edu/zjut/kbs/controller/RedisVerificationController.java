@@ -1,8 +1,8 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.entity.FileDocument;
-import cn.edu.zjut.kbs.service.FileDocumentService;
+import cn.edu.zjut.kbs.entity.KnowledgeBase;
+import cn.edu.zjut.kbs.service.FileService;
 import cn.edu.zjut.kbs.util.RedisVerificationUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -23,7 +23,7 @@ public class RedisVerificationController {
     private RedisVerificationUtil redisVerificationUtil;
     
     @Autowired
-    private FileDocumentService fileDocumentService;
+    private FileService fileService;
     
     @GetMapping("/status")
     public Result<Map<String, Object>> getRedisStatus() {
@@ -51,10 +51,9 @@ public class RedisVerificationController {
     }
     
     @GetMapping("/documents")
-    public Result<List<FileDocument>> getAllDocuments(@RequestParam("username") String username) {
+    public Result<String> getAllDocuments(@RequestParam("username") String username) {
         try {
-            List<FileDocument> documents = fileDocumentService.getDocumentsByUser(username);
-            return Result.success(documents);
+            return Result.success("当前功能仅存储到Redis，不提供文档列表功能");
         } catch (Exception e) {
             return Result.error("获取文档列表失败: " + e.getMessage());
         }

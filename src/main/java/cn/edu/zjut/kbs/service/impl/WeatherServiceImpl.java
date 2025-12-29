@@ -8,7 +8,6 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.jsonwebtoken.io.IOException;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.stereotype.Service;
@@ -66,7 +65,7 @@ public class WeatherServiceImpl implements WeatherService {
 
         byte[] body = responseEntity.getBody();
         if (body == null) {
-            throw new IOException("Empty response");
+            throw new java.io.IOException("Empty response");
         }
 
         // 解压 Gzip
