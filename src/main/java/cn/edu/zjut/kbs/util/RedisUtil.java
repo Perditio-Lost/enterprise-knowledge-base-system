@@ -18,10 +18,6 @@ public class RedisUtil {
      */
     public void set(String key, String value, long timeout, TimeUnit unit) {
         redisTemplate.opsForValue().set(key, value, timeout, unit);
-        // 打印Redis中存储的内容
-        if (value != null && value.length() > 0) {
-            System.out.println("Redis存储: " + value);
-        }
     }
     
     /**
