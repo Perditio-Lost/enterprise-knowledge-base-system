@@ -11,6 +11,7 @@ import cn.edu.zjut.kbs.repository.ProfileRepository;
 import cn.edu.zjut.kbs.service.AccountService;
 import cn.edu.zjut.kbs.service.EmailCodeService;
 import cn.edu.zjut.kbs.util.PasswordHashUtil;
+import cn.edu.zjut.kbs.util.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,6 +29,7 @@ public class AccountServiceImpl implements AccountService {
     @Autowired private PasswordValidator passwordValidator;
     @Autowired private PasswordHashUtil passwordHashUtil;
     @Autowired private EmailCodeService emailCodeService;
+    @Autowired private JwtUtil jwtUtil;
 
     @Override
     @Transactional
@@ -70,8 +72,49 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
-    public Account loginAccount(String username, String password, RoleEnum role) {
-        return loginVerifier.verifyLogin(username, password, role);
+    public Map<String, Object> loginAccount(String username, String password, RoleEnum role) {
+        // 验证登录
+        Account account = loginVerifier.verifyLogin(username, password, role);
+        
+        // 获取用户 Profile 信息
+        Profile profile = profileRepository.findById(account.getId()).orElse(null);
+        
+        // 准备 Profile 数据
+        String email = "";
+        String avatarUrl = "";
+        String fullName = "";
+        String birthday = "";
+        
+        if (profile != null) {
+            email = profile.getEmail() != null ? profile.getEmail() : "";
+            avatarUrl = profile.getAvatarUrl() != null ? profile.getAvatarUrl() : "";
+            fullName = profile.getFullName() != null ? profile.getFullName() : "";
+            birthday = profile.getBirthday() != null ? profile.getBirthday().toString() : "";
+        }
+        
+        // 生成 Token（包含所有 Profile 信息）
+        String token = jwtUtil.generateToken(
+            account.getUsername(), 
+            account.getRole().name(), 
+            account.getId(),
+            email,
+            avatarUrl,
+            fullName,
+            birthday
+        );
+        
+        // 返回用户信息和 Token
+        Map<String, Object> result = new HashMap<>();
+        result.put("token", token);
+        result.put("username", account.getUsername());
+        result.put("role", account.getRole().name());
+        result.put("userId", account.getId());
+        result.put("email", email);
+        result.put("avatarUrl", avatarUrl);
+        result.put("fullName", fullName);
+        result.put("birthday", birthday);
+        
+        return result;
     }
 
     @Override
@@ -134,6 +177,9 @@ public class AccountServiceImpl implements AccountService {
         
         // 5. 删除验证码
         emailCodeService.deleteCode(email);
+        
+        // 6. 清除登录失败记录和锁定状态
+        stateManager.clearState(username);
     }
 
     @Override

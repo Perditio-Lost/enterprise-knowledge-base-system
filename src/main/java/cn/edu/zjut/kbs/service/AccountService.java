@@ -6,7 +6,7 @@ import java.util.Map;
 
 public interface AccountService {
     Account registerAccount(String username, String password, RoleEnum role, String email, String code);
-    Account loginAccount(String username, String password, RoleEnum role);
+    Map<String, Object> loginAccount(String username, String password, RoleEnum role);
     boolean verifyPassword(String username, String password);
     boolean accountExists(String username);
     String getAccountStatus(String username);

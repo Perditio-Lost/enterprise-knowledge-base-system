@@ -7,5 +7,5 @@ import request from './request'
  * @returns {Promise} 返回 AI 回答和知识来源
  */
 export function chatApi(data) {
-    return request.post('/api/ai/chat', data)
+    return request.post('/ai-chat', data)
 }

@@ -325,17 +325,35 @@ const login = async () => {
       role: role.value
     })
 
-    // 后端返回的是 Account 对象，包含 id, username, role 等
-    const account = res.data
+    console.log('登录响应:', res)  // 调试信息
+    console.log('res.data:', res.data)  // 调试信息
+
+    // 响应拦截器返回的是 Result 对象 { code, message, data }
+    // data 才是真正的业务数据
+    const data = res.data  // res.data 包含 { token, username, role, userId, email, avatarUrl, fullName, birthday }
     
-    // 存储用户信息到 Pinia
-    store.login(username.value, account.role)
+    if (!data) {
+      throw new Error('登录响应数据为空')
+    }
+    
+    const token = data.token
+    const roleFromServer = data.role
+    const usernameFromServer = data.username
+    const userId = data.userId
+    const email = data.email || ''
+    const avatarUrl = data.avatarUrl || ''
+    const fullName = data.fullName || ''
+    const birthday = data.birthday || ''
+
+    console.log('Token:', token)  // 调试信息
+
+    // 存 Pinia
+    store.login(token, roleFromServer, usernameFromServer, userId, email, avatarUrl, fullName, birthday)
 
     ElMessage.success('登录成功')
-    
-    // 跳转到 Dashboard
     await router.push('/dashboard')
   } catch (err) {
+    console.error('登录错误:', err)  // 调试信息
     ElMessage.error(err.message || '登录失败')
   }
 }
