@@ -325,18 +325,16 @@ const login = async () => {
       role: role.value
     })
 
-    // 根据你的后端返回结构调整
-    const data = res.data.data
-    const token = data.token
-    const roleFromServer = data.role
+    // 后端返回的是 Account 对象，包含 id, username, role 等
+    const account = res.data
+    
+    // 存储用户信息到 Pinia
+    store.login(username.value, account.role)
 
-    // 存 Pinia / Vuex
-    store.login(token, roleFromServer)
-
-    // 本地持久化
-    localStorage.setItem('token', token)
-
-    await router.push('/')
+    ElMessage.success('登录成功')
+    
+    // 跳转到 Dashboard
+    await router.push('/dashboard')
   } catch (err) {
     ElMessage.error(err.message || '登录失败')
   }
