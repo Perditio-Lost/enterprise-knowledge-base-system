@@ -111,6 +111,9 @@ const submitUpload = async () => {
   //   return
   // }
   
+  // 将标签数组转换为字符串
+  const tagsString = form.tags.join(',')
+  
   // 遍历文件列表，逐个上传
   for (const file of fileList.value) {
     console.log('正在处理文件:', file.name);
@@ -121,7 +124,7 @@ const submitUpload = async () => {
       // 在免登录模式下使用默认用户名
       const username = userStore.username || 'anonymous';
       console.log('使用用户名:', username);
-      const response = await uploadFileApi(file.raw, username)
+      const response = await uploadFileApi(file.raw, username, form.title, tagsString, form.keywords)
       console.log('API响应:', response);
       
       if (response.code === 200) {

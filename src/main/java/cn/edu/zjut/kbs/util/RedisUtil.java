@@ -4,11 +4,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Redis 工具类
- */
 @Component
 public class RedisUtil {
     
@@ -50,7 +48,7 @@ public class RedisUtil {
     /**
      * 获取匹配模式的键
      */
-    public java.util.Set<String> getKeys(String pattern) {
+    public Set<String> getKeys(String pattern) {
         return redisTemplate.keys(pattern);
     }
 }

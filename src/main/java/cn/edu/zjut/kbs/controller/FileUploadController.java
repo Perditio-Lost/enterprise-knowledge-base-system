@@ -14,9 +14,12 @@ public class FileUploadController {
     private FileService fileService;
     
     @PostMapping("/upload")
-    public Result<String> fileUpload(
+    public Result<java.util.Map<String, Object>> fileUpload(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("username") String username) {
+            @RequestParam("username") String username,
+            @RequestParam(value = "title", required = false) String title,
+            @RequestParam(value = "tags", required = false) String tags,
+            @RequestParam(value = "keywords", required = false) String keywords) {
         try {
             if (file.isEmpty()) {
                 return Result.error("文件不能为空");
@@ -26,8 +29,13 @@ public class FileUploadController {
                 return Result.error("文件名不能为空");
             }
             
-            String result = fileService.fileUpload(file, username);
-            return Result.success(result);
+            Integer fileId = fileService.fileUpload(file, username, title, tags, keywords);
+            
+            java.util.Map<String, Object> response = new java.util.HashMap<>();
+            response.put("message", "File stored in Redis with ID: " + fileId);
+            response.put("id", fileId);
+            
+            return Result.success(response);
         } catch (Exception e) {
             return Result.error("文件上传失败: " + e.getMessage());
         }

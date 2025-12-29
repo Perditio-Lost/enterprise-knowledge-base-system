@@ -6,6 +6,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.time.OffsetDateTime;
+import java.util.concurrent.TimeUnit;
+import java.util.List;
+import java.util.Set;
+import java.util.ArrayList;
 
 @Service
 public class FileService {
@@ -18,7 +22,7 @@ public class FileService {
     
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
     
-    public String fileUpload(MultipartFile file, String username) throws Exception {
+    public Integer fileUpload(MultipartFile file, String username, String title, String tags, String keywords) throws Exception {
         // 1. 解析文件内容
         String content = fileParsingService.parseFile(file);
         
@@ -28,27 +32,35 @@ public class FileService {
         // 3. 存储到Redis
         String redisKey = REDIS_FILE_KEY_PREFIX + fileId;
         
-        // 创建包含文件信息的JSON字符串
+        // 创建包含文件信息的JSON字符串，匹配数据库字段结构
         StringBuilder jsonBuilder = new StringBuilder();
         jsonBuilder.append("{");
         jsonBuilder.append("\"id\":").append(fileId).append(",");
-        jsonBuilder.append("\"title\":\"").append(escapeJson(file.getOriginalFilename())).append("\",");
-        jsonBuilder.append("\"content\":\"").append(escapeJson(content)).append("\",");
-        jsonBuilder.append("\"originalFilename\":\"").append(escapeJson(file.getOriginalFilename())).append("\",");
+        // num字段：使用fileId作为编号
+        jsonBuilder.append("\"num\":\"KB").append(fileId).append("\",");
+        jsonBuilder.append("\"title\":\"").append(escapeJson(title != null && !title.trim().isEmpty() ? title : file.getOriginalFilename())).append("\",");
+        jsonBuilder.append("\"keywords\":\"").append(escapeJson(keywords != null ? keywords : "")).append("\",");
         jsonBuilder.append("\"uploader\":\"").append(escapeJson(username)).append("\",");
         jsonBuilder.append("\"uploaded_at\":\"").append(OffsetDateTime.now()).append("\",");
         jsonBuilder.append("\"updated_at\":\"").append(OffsetDateTime.now()).append("\",");
-        jsonBuilder.append("\"keywords\":\"\",");
         jsonBuilder.append("\"views\":0,");
         jsonBuilder.append("\"favorites\":0,");
-        jsonBuilder.append("\"file_url\":\"\"");
+        // knowledge_content 表字段
+        jsonBuilder.append("\"file_url\":\"\",");
+        jsonBuilder.append("\"content\":\"").append(escapeJson(content)).append("\",");
+        // 额外字段
+        jsonBuilder.append("\"originalFilename\":\"").append(escapeJson(file.getOriginalFilename())).append("\",");
+        jsonBuilder.append("\"tags\":\"").append(escapeJson(tags != null ? tags : "")).append("\"");
         jsonBuilder.append("}");
         
         String jsonContent = jsonBuilder.toString();
         
+        // 打印Redis中存储的内容
+        System.out.println("Redis存储: " + jsonContent);
+        
         redisUtil.set(redisKey, jsonContent, 30, java.util.concurrent.TimeUnit.DAYS); // 30天过期
 
-        return "File stored in Redis with ID: " + fileId;
+        return fileId;
     }
     
     public boolean knowledgeAudit(Integer fileId, String status) {

@@ -1,4 +1,5 @@
 package cn.edu.zjut.kbs.common;
+
 import lombok.Data;
 
 @Data
