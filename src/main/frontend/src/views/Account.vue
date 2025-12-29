@@ -330,7 +330,7 @@ const login = async () => {
 
     // 响应拦截器返回的是 Result 对象 { code, message, data }
     // data 才是真正的业务数据
-    const data = res.data  // res.data 包含 { token, username, role, userId }
+    const data = res.data  // res.data 包含 { token, username, role, userId, email, avatarUrl, fullName, birthday }
     
     if (!data) {
       throw new Error('登录响应数据为空')
@@ -340,11 +340,15 @@ const login = async () => {
     const roleFromServer = data.role
     const usernameFromServer = data.username
     const userId = data.userId
+    const email = data.email || ''
+    const avatarUrl = data.avatarUrl || ''
+    const fullName = data.fullName || ''
+    const birthday = data.birthday || ''
 
     console.log('Token:', token)  // 调试信息
 
     // 存 Pinia
-    store.login(token, roleFromServer, usernameFromServer, userId)
+    store.login(token, roleFromServer, usernameFromServer, userId, email, avatarUrl, fullName, birthday)
 
     ElMessage.success('登录成功')
     await router.push('/dashboard')

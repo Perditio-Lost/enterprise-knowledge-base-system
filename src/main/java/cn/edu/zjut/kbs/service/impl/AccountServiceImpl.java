@@ -76,11 +76,31 @@ public class AccountServiceImpl implements AccountService {
         // 验证登录
         Account account = loginVerifier.verifyLogin(username, password, role);
         
-        // 生成 Token
+        // 获取用户 Profile 信息
+        Profile profile = profileRepository.findById(account.getId()).orElse(null);
+        
+        // 准备 Profile 数据
+        String email = "";
+        String avatarUrl = "";
+        String fullName = "";
+        String birthday = "";
+        
+        if (profile != null) {
+            email = profile.getEmail() != null ? profile.getEmail() : "";
+            avatarUrl = profile.getAvatarUrl() != null ? profile.getAvatarUrl() : "";
+            fullName = profile.getFullName() != null ? profile.getFullName() : "";
+            birthday = profile.getBirthday() != null ? profile.getBirthday().toString() : "";
+        }
+        
+        // 生成 Token（包含所有 Profile 信息）
         String token = jwtUtil.generateToken(
             account.getUsername(), 
             account.getRole().name(), 
-            account.getId()
+            account.getId(),
+            email,
+            avatarUrl,
+            fullName,
+            birthday
         );
         
         // 返回用户信息和 Token
@@ -89,6 +109,10 @@ public class AccountServiceImpl implements AccountService {
         result.put("username", account.getUsername());
         result.put("role", account.getRole().name());
         result.put("userId", account.getId());
+        result.put("email", email);
+        result.put("avatarUrl", avatarUrl);
+        result.put("fullName", fullName);
+        result.put("birthday", birthday);
         
         return result;
     }
