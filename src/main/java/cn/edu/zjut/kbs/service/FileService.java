@@ -1,6 +1,7 @@
 package cn.edu.zjut.kbs.service;
 
 import cn.edu.zjut.kbs.util.RedisUtil;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.ArrayList;
 
+@Slf4j
 @Service
 public class FileService {
     
@@ -55,8 +57,8 @@ public class FileService {
         
         String jsonContent = jsonBuilder.toString();
         
-        // 打印Redis中存储的内容
-        System.out.println("Redis存储: " + jsonContent);
+        // 记录Redis中存储的内容
+        log.info("Redis存储: {}", jsonContent);
         
         redisUtil.set(redisKey, jsonContent, 30, java.util.concurrent.TimeUnit.DAYS); // 30天过期
 
@@ -70,6 +72,7 @@ public class FileService {
             String content = (String) redisUtil.get(redisKey);
             
             if (content == null) {
+                log.warn("Redis中没有找到内容，文件ID: {}", fileId);
                 return false; // Redis中没有找到内容
             }
             
@@ -80,17 +83,20 @@ public class FileService {
                 // 从Redis中删除已审核的内容
                 redisUtil.delete(redisKey);
                 
+                log.info("文件审核通过，已从Redis删除，文件ID: {}", fileId);
                 return true;
             } else if ("rejected".equals(status)) {
                 // 审核拒绝，从Redis中删除内容
                 redisUtil.delete(redisKey);
                 
+                log.info("文件审核拒绝，已从Redis删除，文件ID: {}", fileId);
                 return true;
             }
             
+            log.warn("无效的审核状态: {}", status);
             return false;
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("审核操作失败，文件ID: {}, 错误: {}", fileId, e.getMessage(), e);
             return false;
         }
     }
@@ -113,10 +119,12 @@ public class FileService {
                 }
             } catch (NumberFormatException e) {
                 // 如果ID格式不正确，跳过
+                log.warn("无效的文件ID格式: {}", idStr);
                 continue;
             }
         }
         
+        log.info("获取待审核文件数量: {}", pendingFiles.size());
         return pendingFiles;
     }
     
@@ -162,7 +170,7 @@ public class FileService {
                 }
             }
         } catch (Exception e) {
-            System.err.println("解析JSON内容时出错: " + e.getMessage());
+            log.error("解析JSON内容时出错: {}", e.getMessage(), e);
         }
         
         // 如果解析失败，返回原始内容
@@ -198,7 +206,7 @@ public class FileService {
                 }
             }
         } catch (Exception e) {
-            System.err.println("解析JSON标题时出错: " + e.getMessage());
+            log.error("解析JSON标题时出错: {}", e.getMessage(), e);
         }
         
         // 如果解析失败，返回未知文件
