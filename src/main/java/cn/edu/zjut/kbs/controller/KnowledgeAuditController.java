@@ -10,7 +10,7 @@ import java.util.List;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/knowledgeaudit")
+@RequestMapping("/api/knowledge")
 public class KnowledgeAuditController {
     
     @Autowired

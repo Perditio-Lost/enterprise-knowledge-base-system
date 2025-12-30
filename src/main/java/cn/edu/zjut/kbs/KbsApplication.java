@@ -1,6 +1,5 @@
 package cn.edu.zjut.kbs;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.context.ApplicationListener;
@@ -11,7 +10,6 @@ import java.net.InetAddress;
 import java.net.NetworkInterface;
 import java.util.Enumeration;
 
-@Slf4j
 @SpringBootApplication
 public class KbsApplication {
 
@@ -23,10 +21,10 @@ public class KbsApplication {
             String port = env.getProperty("local.server.port", env.getProperty("server.port", "8080"));
             String contextPath = env.getProperty("server.servlet.context-path", "");
 
-            log.info("");
-            log.info("==================================================");
-            log.info("  Vue 页面已打包到 Spring Boot static 目录");
-            log.info("  本地访问: http://localhost:" + port + contextPath);
+            System.out.println();
+            System.out.println("==================================================");
+            System.out.println("  Vue 页面已打包到 Spring Boot static 目录");
+            System.out.println("  本地访问: http://localhost:" + port + contextPath);
 
             // 遍历所有网卡，输出非回环 IPv4 地址（包括局域网和 Tailscale 虚拟网卡）
             try {
@@ -40,16 +38,16 @@ public class KbsApplication {
                         InetAddress addr = addresses.nextElement();
                         String ip = addr.getHostAddress();
                         if (!addr.isLoopbackAddress() && !ip.contains(":")) { // 排除 IPv6
-                            log.info("  可访问地址 [{}]: http://{}:{}{}", ni.getName(), ip, port, contextPath);
+                            System.out.printf("  可访问地址 [%s]: http://%s:%s%s%n", ni.getName(), ip, port, contextPath);
                         }
                     }
                 }
             } catch (Exception e) {
-                log.error("获取本机 IP 失败: {}", e.getMessage());
+                System.err.println("获取本机 IP 失败: " + e.getMessage());
             }
 
-            log.info("==================================================");
-            log.info("");
+            System.out.println("==================================================");
+            System.out.println();
         });
 
         app.run(args);

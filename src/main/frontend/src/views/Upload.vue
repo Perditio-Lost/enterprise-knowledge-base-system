@@ -105,12 +105,6 @@ const submitUpload = async () => {
     return
   }
   
-  // 根据免登录功能测试偏好，暂时跳过登录检查
-  // if (!userStore.username) {
-  //   ElMessage.error('请先登录')
-  //   return
-  // }
-  
   // 将标签数组转换为字符串
   const tagsString = form.tags.join(',')
   

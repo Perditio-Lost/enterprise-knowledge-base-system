@@ -9,7 +9,7 @@ export function uploadFileApi(file, username, title, tags, keywords) {
   formData.append('keywords', keywords || '')
   
   return request({
-    url: '/fileupload/upload',
+    url: '/file/upload',
     method: 'post',
     data: formData
     // 注意：不设置Content-Type，让浏览器自动设置boundary
@@ -18,7 +18,7 @@ export function uploadFileApi(file, username, title, tags, keywords) {
 
 export function getFileDocumentsApi(username) {
   return request({
-    url: '/fileupload/list',
+    url: '/file/list',
     method: 'get',
     params: {
       username

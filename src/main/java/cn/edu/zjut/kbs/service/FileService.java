@@ -57,7 +57,7 @@ public class FileService {
         
         String jsonContent = jsonBuilder.toString();
         
-        // 记录Redis中存储的内容
+        // 记录 Redis 中存储的内容
         log.info("Redis存储: {}", jsonContent);
         
         redisUtil.set(redisKey, jsonContent, 30, java.util.concurrent.TimeUnit.DAYS); // 30天过期
