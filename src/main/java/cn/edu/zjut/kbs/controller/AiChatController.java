@@ -14,6 +14,9 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api")
+// 🔴 修改这一行：将 origins 改为 originPatterns，并显式开启 allowCredentials
+// 这样可以兼容 Cookie/Token 且避免报错
+@CrossOrigin(originPatterns = "*", allowCredentials = "true")
 public class AiChatController {
 
     @Autowired
@@ -32,15 +35,11 @@ public class AiChatController {
         }
     }
 
-    /**
-     * 知识点推荐接口
-     * 根据当前知识点ID推荐相关的其他知识点
-     */
     @PostMapping("/knowledge/recommend")
     public Result<List<KnowledgeRecommendationResponse>> recommend(@RequestBody KnowledgeRecommendationRequest request) {
         try {
-            List<KnowledgeRecommendationResponse> recommendations = 
-                recommendationService.recommendKnowledge(request.getKbId(), request.getTopK());
+            List<KnowledgeRecommendationResponse> recommendations =
+                    recommendationService.recommendKnowledge(request.getKbId(), request.getTopK());
             return Result.success(recommendations);
         } catch (Exception e) {
             return Result.error(e.getMessage());

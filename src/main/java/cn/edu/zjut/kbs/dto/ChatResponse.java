@@ -1,17 +1,22 @@
 package cn.edu.zjut.kbs.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
 import java.util.List;
 
-/**
- * 对话响应对象
- */
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
 public class ChatResponse {
-    private String answer;              // AI 生成的回答
-    private List<KnowledgeSourceResponse> sources; // 引用来源详情
+    private String answer;
+    private List<KnowledgeSourceResponse> sources;
+
+    public ChatResponse() {}
+
+    public ChatResponse(String answer, List<KnowledgeSourceResponse> sources) {
+        this.answer = answer;
+        this.sources = sources;
+    }
+
+    // --- 手动添加 Getter/Setter ---
+    public String getAnswer() { return answer; }
+    public void setAnswer(String answer) { this.answer = answer; }
+
+    public List<KnowledgeSourceResponse> getSources() { return sources; }
+    public void setSources(List<KnowledgeSourceResponse> sources) { this.sources = sources; }
 }

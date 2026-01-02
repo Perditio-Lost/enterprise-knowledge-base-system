@@ -1,17 +1,25 @@
 package cn.edu.zjut.kbs.dto;
 
-import lombok.AllArgsConstructor;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
-/**
- * 知识来源响应对象
- */
-@Data
-@AllArgsConstructor
-@NoArgsConstructor
 public class KnowledgeSourceResponse {
-    private String title;    // 对应 knowledge_base.title
-    private String uploader; // 对应 knowledge_base.uploader
-    private String content;  // 片段正文
+    private String title;
+    private String uploader;
+    private String content;
+
+    public KnowledgeSourceResponse() {}
+
+    public KnowledgeSourceResponse(String title, String uploader, String content) {
+        this.title = title;
+        this.uploader = uploader;
+        this.content = content;
+    }
+
+    // --- 手动添加 Getter/Setter ---
+    public String getTitle() { return title; }
+    public void setTitle(String title) { this.title = title; }
+
+    public String getUploader() { return uploader; }
+    public void setUploader(String uploader) { this.uploader = uploader; }
+
+    public String getContent() { return content; }
+    public void setContent(String content) { this.content = content; }
 }
