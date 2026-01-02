@@ -309,6 +309,26 @@ const sendMessage = async () => {
   color: #333;
 }
 
+.loading-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 8px 0;
+}
+
+.loading-steps .step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  color: #666;
+}
+
+.loading-steps .el-icon {
+  color: #667eea;
+  font-size: 16px;
+}
+
 .loading-dots {
   display: flex;
   align-items: center;
@@ -349,6 +369,12 @@ const sendMessage = async () => {
   justify-content: space-between;
   align-items: center;
   margin-top: 12px;
+}
+
+.tips {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .tip {

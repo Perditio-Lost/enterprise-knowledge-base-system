@@ -29,7 +29,7 @@ import { useRouter } from 'vue-router'
 const router = useRouter()
 
 const goToAiChat = () => {
-  router.push('/ai-chat-test')
+  router.push('/app/ai-chat')
 }
 </script>
 

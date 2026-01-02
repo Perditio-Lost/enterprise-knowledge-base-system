@@ -3,22 +3,45 @@ package cn.edu.zjut.kbs.controller;
 import cn.edu.zjut.kbs.common.Result;
 import cn.edu.zjut.kbs.dto.ChatRequest;
 import cn.edu.zjut.kbs.dto.ChatResponse;
+import cn.edu.zjut.kbs.dto.KnowledgeRecommendationRequest;
+import cn.edu.zjut.kbs.dto.KnowledgeRecommendationResponse;
 import cn.edu.zjut.kbs.service.AiChatService;
+import cn.edu.zjut.kbs.service.KnowledgeRecommendationService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
 @RestController
-@RequestMapping("/api/ai")
+@RequestMapping("/api")
 public class AiChatController {
 
     @Autowired
     private AiChatService aiChatService;
 
-    @PostMapping("/chat")
+    @Autowired
+    private KnowledgeRecommendationService recommendationService;
+
+    @PostMapping("/ai-chat")
     public Result<ChatResponse> ask(@RequestBody ChatRequest request) {
         try {
             ChatResponse response = aiChatService.getAnswer(request);
             return Result.success(response);
+        } catch (Exception e) {
+            return Result.error(e.getMessage());
+        }
+    }
+
+    /**
+     * 知识点推荐接口
+     * 根据当前知识点ID推荐相关的其他知识点
+     */
+    @PostMapping("/knowledge/recommend")
+    public Result<List<KnowledgeRecommendationResponse>> recommend(@RequestBody KnowledgeRecommendationRequest request) {
+        try {
+            List<KnowledgeRecommendationResponse> recommendations = 
+                recommendationService.recommendKnowledge(request.getKbId(), request.getTopK());
+            return Result.success(recommendations);
         } catch (Exception e) {
             return Result.error(e.getMessage());
         }

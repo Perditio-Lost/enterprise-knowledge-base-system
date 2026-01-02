@@ -20,4 +20,24 @@ public interface VectorSectionRepository extends JpaRepository<VectorSection, Lo
             "ORDER BY vector_data <=> CAST(:queryVector AS vector) " +
             "LIMIT :topK", nativeQuery = true)
     List<VectorSection> findNearest(@Param("queryVector") String queryVector, @Param("topK") int topK);
+
+    /**
+     * 查询指定知识库的所有向量片段
+     */
+    List<VectorSection> findByKbId(Long kbId);
+
+    /**
+     * 根据知识库ID推荐相似知识点
+     * 找出与当前知识库向量最相似的其他知识库
+     * 返回结果包含：kb_id, 平均相似度分数
+     */
+    @Query(value = "SELECT DISTINCT v2.kb_id, " +
+            "(1 - AVG(v1.vector_data <=> v2.vector_data)) as similarity " +
+            "FROM vector_sections v1, vector_sections v2 " +
+            "WHERE v1.kb_id = :kbId " +
+            "AND v2.kb_id != :kbId " +
+            "GROUP BY v2.kb_id " +
+            "ORDER BY similarity DESC " +
+            "LIMIT :topK", nativeQuery = true)
+    List<Object[]> findSimilarKnowledgeBases(@Param("kbId") Long kbId, @Param("topK") int topK);
 }

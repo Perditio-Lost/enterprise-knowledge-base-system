@@ -7,6 +7,7 @@ import MainLayout from '@/layout/MainLayout.vue'
 // 主页面
 import Dashboard from '@/views/Dashboard.vue'
 import Upload from "@/views/Upload.vue";
+import AiChatTest from "@/views/AiChatTest.vue";
 
 const router = createRouter({
     history: createWebHistory(),
@@ -52,7 +53,12 @@ const router = createRouter({
                 {
                     path: '/app/upload',
                     component: Upload
-                }
+                },
+
+                {
+                    path: '/app/ai-chat',
+                    component: AiChatTest
+                },
 
                 // 后续功能页面全部加在这里
             ]
