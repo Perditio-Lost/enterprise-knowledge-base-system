@@ -1,7 +1,5 @@
 package cn.edu.zjut.kbs.service.impl;
 
-import ai.z.openapi.ZhipuAiClient;
-import ai.z.openapi.service.model.*;
 import cn.edu.zjut.kbs.dto.ChatRequest;
 import cn.edu.zjut.kbs.dto.ChatResponse;
 import cn.edu.zjut.kbs.dto.KnowledgeSourceResponse;
@@ -10,15 +8,19 @@ import cn.edu.zjut.kbs.entity.VectorSection;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.service.AiChatService;
 import cn.edu.zjut.kbs.service.VectorStorageService;
-import cn.edu.zjut.kbs.service.WebSearchService;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
+import okhttp3.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @Slf4j
 @Service
@@ -30,16 +32,28 @@ public class AiChatServiceImpl implements AiChatService {
     @Autowired
     private KnowledgeBaseRepository kbRepository;
 
-    @Autowired(required = false)
-    private WebSearchService webSearchService;
-
     @Value("${zhipuai.model.api-key}") // 必须与 properties 中的左边完全一致
     private String apiKey;
+
+    private final OkHttpClient httpClient;
+    private final ObjectMapper objectMapper;
+
+    public AiChatServiceImpl() {
+        this.httpClient = new OkHttpClient.Builder()
+                .connectTimeout(30, TimeUnit.SECONDS)
+                .readTimeout(60, TimeUnit.SECONDS)
+                .build();
+        this.objectMapper = new ObjectMapper();
+    }
 
     @Override
     public ChatResponse getAnswer(ChatRequest request) {
         String question = request.getQuestion();
-        log.info("====> [AI问答] 开始处理问题: '{}'", question);
+        Boolean enableWebSearch = request.getEnableWebSearch(); // 是否启用联网搜索
+        Boolean enableThinking = request.getEnableThinking();   // 是否启用深度思考
+        
+        log.info("====> [AI问答] 开始处理问题: '{}' (联网搜索:{}, 深度思考:{})", 
+                question, enableWebSearch, enableThinking);
 
         try {
             // 1. 向量搜索
@@ -64,48 +78,80 @@ public class AiChatServiceImpl implements AiChatService {
                 sources.add(new KnowledgeSourceResponse(title, uploader, sec.getSegment()));
             }
 
-            // 2.5 尝试进行联网搜索
-            if (webSearchService != null) {
-                log.info("----> [2.5/5] 尝试联网搜索...");
-                List<String> webResults = webSearchService.search(question, 3);
-                if (!webResults.isEmpty()) {
-                    contextBuilder.append("【联网搜索结果】\n");
-                    for (String result : webResults) {
-                        contextBuilder.append("- ").append(result).append("\n");
-                    }
-                    contextBuilder.append("\n");
-                    log.info("----> [2.5/5] 获取到 {} 条网络搜索结果", webResults.size());
-                }
-            }
-
-            // 3. 调用智谱 AI SDK (GLM-4-Plus) - 支持联网和深度推理
-            log.info("----> [3/5] 正在调用 GLM-4-Plus 接口（深度推理模式）...");
-            ZhipuAiClient client = ZhipuAiClient.builder().ofZHIPU().apiKey(apiKey).build();
+            // 3. 调用智谱 AI HTTP API (GLM-4) - 支持联网搜索和深度思考
+            String statusMsg = String.format("联网搜索:%s, 深度思考:%s", 
+                enableWebSearch != null && enableWebSearch ? "开" : "关",
+                enableThinking != null && enableThinking ? "开" : "关");
+            log.info("----> [3/5] 正在调用 GLM-4 HTTP API（{}）...", statusMsg);
 
             String systemPrompt = "你是一个专业的知识库助手。请根据以下知识库资料和网络搜索信息，综合回答用户的问题。\n\n【知识库资料】\n" + contextBuilder.toString();
 
-            ChatCompletionCreateParams params = ChatCompletionCreateParams.builder()
-                    .model("glm-4-plus") // 使用 glm-4-plus 支持更强推理能力
-                    .messages(Arrays.asList(
-                            ChatMessage.builder().role(ChatMessageRole.SYSTEM.value()).content(systemPrompt).build(),
-                            ChatMessage.builder().role(ChatMessageRole.USER.value()).content(question).build()
-                    ))
-                    // .thinking(ChatThinking.builder().type("enabled").build()) // 深度思考需要 SDK 0.4.0+
-                    // .webSearch(true) // 联网搜索需要 SDK 0.4.0+ 版本支持
-                    .temperature(0.7f)
-                    .topP(0.85f)
+            // 构建请求 JSON
+            ObjectNode requestBody = objectMapper.createObjectNode();
+            requestBody.put("model", "glm-4");
+            requestBody.put("temperature", 0.7);
+            requestBody.put("top_p", 0.85);
+            
+            // 添加消息
+            ArrayNode messagesArray = objectMapper.createArrayNode();
+            ObjectNode systemMessage = objectMapper.createObjectNode();
+            systemMessage.put("role", "system");
+            systemMessage.put("content", systemPrompt);
+            messagesArray.add(systemMessage);
+            
+            ObjectNode userMessage = objectMapper.createObjectNode();
+            userMessage.put("role", "user");
+            userMessage.put("content", question);
+            messagesArray.add(userMessage);
+            
+            requestBody.set("messages", messagesArray);
+            
+            // 根据用户选择启用功能
+            if (enableWebSearch != null && enableWebSearch) {
+                requestBody.put("web_search", true);
+                log.info("----> 已启用 GLM-4 联网搜索");
+            }
+            
+            if (enableThinking != null && enableThinking) {
+                ObjectNode thinkingConfig = objectMapper.createObjectNode();
+                thinkingConfig.put("type", "enabled");
+                requestBody.set("thinking", thinkingConfig);
+                log.info("----> 已启用深度思考链");
+            }
+
+            // 发送 HTTP 请求
+            String apiUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
+            RequestBody body = RequestBody.create(
+                requestBody.toString(),
+                MediaType.parse("application/json; charset=utf-8")
+            );
+            
+            Request httpRequest = new Request.Builder()
+                    .url(apiUrl)
+                    .addHeader("Authorization", "Bearer " + apiKey)
+                    .addHeader("Content-Type", "application/json")
+                    .post(body)
                     .build();
 
-            ChatCompletionResponse response = client.chat().createChatCompletion(params);
-
-            // 4. 处理结果并输出日志
-            if (response.isSuccess()) {
-                String aiAnswer = response.getData().getChoices().get(0).getMessage().getContent().toString();
-                log.info("----> [4/5] 问答成功结束。回答字数: {}", aiAnswer.length());
-                return new ChatResponse(aiAnswer, sources);
-            } else {
-                log.error("❌ [AI问答] SDK 调用失败: {}", response.getMsg());
-                return new ChatResponse("抱歉，智能助手暂时开小差了，请稍后再试。", null);
+            try (Response httpResponse = httpClient.newCall(httpRequest).execute()) {
+                if (!httpResponse.isSuccessful()) {
+                    log.error("❌ [AI问答] API 调用失败: HTTP {}", httpResponse.code());
+                    return new ChatResponse("抱歉，智能助手暂时开小差了，请稍后再试。", null);
+                }
+                
+                String responseBody = httpResponse.body().string();
+                JsonNode responseJson = objectMapper.readTree(responseBody);
+                
+                // 解析响应
+                JsonNode choices = responseJson.path("choices");
+                if (choices.isArray() && choices.size() > 0) {
+                    String aiAnswer = choices.get(0).path("message").path("content").asText();
+                    log.info("----> [4/5] 问答成功结束。回答字数: {}", aiAnswer.length());
+                    return new ChatResponse(aiAnswer, sources);
+                } else {
+                    log.error("❌ [AI问答] 响应格式错误");
+                    return new ChatResponse("抱歉，智能助手暂时开小差了，请稍后再试。", null);
+                }
             }
 
         } catch (Exception e) {

@@ -59,6 +59,24 @@
 
       <!-- 输入区域 -->
       <div class="chat-input">
+        <!-- 功能开关 -->
+        <div class="feature-switches">
+          <div class="switch-item">
+            <el-switch 
+              v-model="enableWebSearch" 
+              size="default"
+            />
+            <span class="switch-label">联网搜索</span>
+          </div>
+          <div class="switch-item">
+            <el-switch 
+              v-model="enableThinking" 
+              size="default"
+            />
+            <span class="switch-label">深度思考</span>
+          </div>
+        </div>
+        
         <el-input
           v-model="question"
           type="textarea"
@@ -93,6 +111,10 @@ const question = ref('')
 const messages = ref([])
 const loading = ref(false)
 const messagesRef = ref(null)
+
+// 功能开关
+const enableWebSearch = ref(false)  // 联网搜索开关
+const enableThinking = ref(false)   // 深度思考开关
 
 // 返回上一页
 const goBack = () => {
@@ -135,7 +157,11 @@ const sendMessage = async () => {
   // 调用 AI 接口
   loading.value = true
   try {
-    const res = await chatApi({ question: userQuestion })
+    const res = await chatApi({ 
+      question: userQuestion,
+      enableWebSearch: enableWebSearch.value,
+      enableThinking: enableThinking.value
+    })
     
     // 添加 AI 回复
     messages.value.push({
@@ -362,6 +388,33 @@ const sendMessage = async () => {
 
 .chat-input {
   margin-top: auto;
+}
+
+.feature-switches {
+  display: flex;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: #f5f7fa;
+  border-radius: 8px;
+}
+
+.switch-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.switch-label {
+  font-size: 14px;
+  color: #333;
+  font-weight: 500;
+  user-select: none;
+}
+
+.feature-switches :deep(.el-switch) {
+  --el-switch-on-color: #667eea;
+  --el-switch-off-color: #dcdfe6;
 }
 
 .input-actions {

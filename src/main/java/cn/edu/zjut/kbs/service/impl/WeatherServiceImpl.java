@@ -29,6 +29,11 @@ public class WeatherServiceImpl implements WeatherService {
 
     @Override
     public Map queryWeather(double lat, double lon) throws java.io.IOException {
+        // 检查配置是否为空
+        if (apiUrl == null || apiUrl.isEmpty() || apiKey == null || apiKey.isEmpty()) {
+            throw new java.io.IOException("天气服务未配置，请在 .env 文件中设置 WEATHER_API_URL 和 WEATHER_API_KEY");
+        }
+        
         // 替换成你的天气接口 URL
         String url = String.format(
                 "%s?location=%f,%f&key=%s",
@@ -40,6 +45,11 @@ public class WeatherServiceImpl implements WeatherService {
 
     @Override
     public Map queryCity(double lat, double lon) throws java.io.IOException {
+        // 检查配置是否为空
+        if (cityUrl == null || cityUrl.isEmpty() || apiKey == null || apiKey.isEmpty()) {
+            throw new java.io.IOException("天气服务未配置，请在 .env 文件中设置 WEATHER_CITY_URL 和 WEATHER_API_KEY");
+        }
+        
         // 城市查询接口 URL
         String url = String.format(
                 "%s?location=%f,%f&key=%s",
