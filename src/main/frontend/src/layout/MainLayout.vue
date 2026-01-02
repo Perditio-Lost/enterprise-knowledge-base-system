@@ -56,11 +56,13 @@
             <el-icon><UploadFilled /></el-icon>
             <span>上传贡献</span>
           </el-menu-item>
-          <el-menu-item index="/app/review">
+          <!-- 只有管理员和超管才能看到知识审核菜单 -->
+          <el-menu-item v-if="isAdmin" index="/app/review">
             <el-icon><Stamp /></el-icon>
             <span>知识审核</span>
           </el-menu-item>
-          <el-menu-item index="/app/accounts">
+          <!-- 只有管理员和超管才能看到账号管理菜单 -->
+          <el-menu-item v-if="isAdmin" index="/app/accounts">
             <el-icon><User /></el-icon>
             <span>账号管理</span>
           </el-menu-item>
@@ -98,8 +100,9 @@
           <el-menu-item index="/app/search"><el-icon><Search /></el-icon> 全文检索</el-menu-item>
           <el-menu-item index="/app/graph"><el-icon><Share /></el-icon> 知识图谱</el-menu-item>
           <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon> 上传贡献</el-menu-item>
-          <el-menu-item index="/app/review"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
-          <el-menu-item index="/app/accounts"><el-icon><User /></el-icon> 账号管理</el-menu-item>
+          <!-- 移动端菜单也根据角色显示 -->
+          <el-menu-item v-if="isAdmin" index="/app/review"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
+          <el-menu-item v-if="isAdmin" index="/app/accounts"><el-icon><User /></el-icon> 账号管理</el-menu-item>
         </el-menu>
       </div>
     </el-drawer>
@@ -161,6 +164,11 @@ const role = computed(() => userStore.role)
 const fullName = computed(() => userStore.fullName)
 const userEmail = computed(() => userStore.email)
 const avatarUrl = computed(() => userStore.avatarUrl)
+
+// 判断用户是否为管理员或超管
+const isAdmin = computed(() => {
+  return role.value === 'manager' || role.value === 'root';
+})
 
 // 退出登录
 const handleLogout = () => {

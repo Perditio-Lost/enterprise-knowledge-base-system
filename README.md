@@ -1,4 +1,4 @@
-# 企业知识库系统 - 文件上传与解析功能
+# 企业文件库系统 - 文件上传与解析功能
 
 ## 功能概述
 
@@ -21,21 +21,71 @@
 - 存储完整的文档元数据（标题、标签、关键字、上传者等）
 - 30天自动过期机制，避免缓存堆积
 
-## 技术架构
+### 4. 文件审核功能
+- 支持对上传的文档进行审核
+- 提供待审核文档列表
+- 支持审核通过或拒绝操作
 
+## 前端API接口
+
+### 文件上传接口
 ```
-前端上传页面 -> API接口 -> 后端服务 -> 文档解析 -> Redis存储
+POST /api/file/upload
 ```
 
-### 前端组件
-- **Upload.vue**: 提供文件上传界面，包含标题、标签、关键字输入框
-- **file.js**: API接口封装，处理文件上传请求
+**请求参数**：
+- `file`: 要上传的文件
+- `title`: 文档标题（可选）
+- `tags`: 标签（多个标签用逗号分隔，可选）
+- `keywords`: 关键字（多个关键字用空格分隔，可选）
 
-### 后端组件
-- **FileUploadController**: 处理文件上传请求
-- **FileService**: 核心业务逻辑，协调文件解析和存储
-- **FileParsingService**: 文档解析服务，支持多种格式
-- **RedisUtil**: Redis操作工具类
+> 注意：上传用户名从JWT Token中自动获取，无需在请求参数中提供。
+
+**响应示例**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "message": "File stored in Redis with ID: 1234567890",
+    "id": 1234567890
+  }
+}
+```
+
+### 获取待审核文件列表
+```
+GET /api/file/pending
+```
+
+**响应示例**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": [
+    "文件ID: 1234567890, 标题: 示例文档标题"
+  ]
+}
+```
+
+### 文件审核接口
+```
+POST /api/file/audit/{id}
+```
+
+**请求参数**：
+- `id`: 文件ID
+- `status`: 审核状态（"approved" 或 "rejected"）
+
+**响应示例**：
+```json
+{
+  "code": 200,
+  "message": "success",
+  "data": "审核通过" // 或 "审核拒绝"
+}
+```
 
 ## 数据存储结构
 
@@ -43,15 +93,12 @@
 
 ```json
 {
-  "id": 1234567890,
   "num": "KB1234567890",
   "title": "文档标题",
   "keywords": "关键字1,关键字2",
   "uploader": "上传用户名",
   "uploaded_at": "2023-12-29T10:30:00+08:00",
   "updated_at": "2023-12-29T10:30:00+08:00",
-  "views": 0,
-  "favorites": 0,
   "file_url": "",
   "content": "解析出的文档内容",
   "originalFilename": "原始文件名",
@@ -67,63 +114,14 @@
 3. 通过拖拽或点击选择文件
 4. 点击"开始上传"按钮
 
-### 2. API接口使用
-
-#### 文件上传接口
-```
-POST /api/fileupload/upload
-```
-
-**请求参数**：
-- `file`: 要上传的文件
-- `username`: 上传用户名
-- `title`: 文档标题（可选）
-- `tags`: 标签（多个标签用逗号分隔，可选）
-- `keywords`: 关键字（多个关键字用空格分隔，可选）
-
-**响应示例**：
-```json
-{
-  "code": 200,
-  "message": "success",
-  "data": {
-    "message": "File stored in Redis with ID: 1234567890",
-    "id": 1234567890
-  }
-}
-```
-
-### 3. Redis数据访问
+### 2. Redis数据访问
 
 上传成功后，文档数据将存储在Redis中，键格式为：`file:doc:{documentId}`
-
-## 系统配置
-
-### Redis配置
-- 存储键前缀：`file:doc:`
-- 过期时间：30天
-- 存储格式：JSON字符串
-
-### 文件解析配置
-- 使用Apache Tika进行文档解析
-- 支持自动格式检测
-- 解析内容无字符限制
-
-## 开发说明
-
-### 前端API函数
-- `uploadFileApi(file, username, title, tags, keywords)`: 上传文件（支持标题、标签、关键字）
-
-### 后端服务类
-- `FileParsingService`: 多格式文档解析
-- `FileService`: 文件上传业务逻辑
-- `RedisUtil`: Redis操作工具
 
 ## 验证方法
 
 1. **上传验证**：上传文件后查看控制台输出，系统会将存入Redis的内容直接打印到控制台，格式为JSON字符串
-2. **Redis验证**：通过Redis客户端检查`file:doc:*`键是否存在
-3. **API验证**：调用相关API检查数据是否正确存储
+2. **API验证**：调用相关API检查数据是否正确存储
 
 ## 特色功能
 

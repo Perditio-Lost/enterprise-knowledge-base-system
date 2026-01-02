@@ -40,6 +40,7 @@
 
     <div class="upload-main">
       <el-upload
+          ref="uploadRef"
           class="upload-area"
           drag
           action="#"
@@ -74,13 +75,14 @@
 import { ref, reactive } from 'vue'
 import { Close, UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
-import { uploadFileApi, checkDocumentInRedisApi } from '@/api/file'
+import { uploadfileApi } from '@/api/file'
 import { useUserStore } from '@/store/user'
 
 const form = reactive({ title: '', tags: [] as string[], keywords: '' })
 const tagInput = ref('')
 const tagInputRef = ref<HTMLInputElement | null>(null)
 const fileList = ref<any[]>([])
+const uploadRef = ref<any>(null)
 
 const userStore = useUserStore()
 
@@ -115,38 +117,20 @@ const submitUpload = async () => {
       // 更新文件上传进度
       file.percentage = 0
       
-      // 在免登录模式下使用默认用户名
-      const username = userStore.username || 'anonymous';
+      // 检查用户是否已登录
+      if (!userStore.token) {
+        ElMessage.error('请先登录后再上传文件');
+        return;
+      }
+      
+      const username = userStore.username;
       console.log('使用用户名:', username);
-      const response = await uploadFileApi(file.raw, username, form.title, tagsString, form.keywords)
+      const response = await uploadfileApi(file.raw, form.title, tagsString, form.keywords)
       console.log('API响应:', response);
       
       if (response.code === 200) {
         file.percentage = 100
         ElMessage.success(`${file.name} 上传成功`)
-        
-        // 获取文档ID并检查Redis存储状态
-        const documentId = response.data.id;
-        if (documentId) {
-          try {
-            const redisCheck = await checkDocumentInRedisApi(documentId);
-            if (redisCheck.code === 200 && redisCheck.data.existsInRedis) {
-              console.log(`${file.name} 已成功存储到Redis`);
-              console.log('文档ID:', documentId);
-              console.log('内容预览:', redisCheck.data.contentPreview);
-              console.log('内容长度:', redisCheck.data.contentLength);
-              
-              // 在界面上显示Redis存储信息
-              ElMessage.info(`${file.name} 已存入Redis，长度: ${redisCheck.data.contentLength} 字符`);
-            } else {
-              console.log(`${file.name} 未在Redis中找到`);
-              ElMessage.warning(`${file.name} 上传成功但未在Redis中找到`);
-            }
-          } catch (redisError) {
-            console.error('检查Redis存储状态时出错:', redisError);
-            ElMessage.warning(`${file.name} 上传成功但无法检查Redis状态`);
-          }
-        }
       } else {
         ElMessage.error(`${file.name} 上传失败: ${response.message || '未知错误'}`)
       }
@@ -161,6 +145,11 @@ const submitUpload = async () => {
     }
   }
   console.log('上传流程完成');
+  // 上传完成后自动清空文件列表
+  if (uploadRef.value) {
+    uploadRef.value.clearFiles()
+  }
+  fileList.value = []
 }
 
 const handleCancel = () => {
@@ -169,6 +158,10 @@ const handleCancel = () => {
   form.tags = []
   form.keywords = ''
   fileList.value = []
+  // 清空el-upload组件内部的文件列表
+  if (uploadRef.value) {
+    uploadRef.value.clearFiles()
+  }
   console.log('已取消并清空表单')
 }
 </script>

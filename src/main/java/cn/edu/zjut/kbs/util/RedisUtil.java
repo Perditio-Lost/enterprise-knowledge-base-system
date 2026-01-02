@@ -1,6 +1,5 @@
 package cn.edu.zjut.kbs.util;
 
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -8,7 +7,6 @@ import org.springframework.stereotype.Component;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-@Slf4j
 @Component
 public class RedisUtil {
     
@@ -19,6 +17,7 @@ public class RedisUtil {
      * 设置键值（带过期时间）
      */
     public void set(String key, String value, long timeout, TimeUnit unit) {
+        // 确保RedisTemplate使用UTF-8编码
         redisTemplate.opsForValue().set(key, value, timeout, unit);
     }
     

@@ -1,4 +1,4 @@
-package cn.edu.zjut.kbs.service;
+package cn.edu.zjut.kbs.util;
 
 import lombok.extern.slf4j.Slf4j;
 import org.apache.tika.exception.TikaException;
@@ -8,7 +8,6 @@ import org.apache.tika.parser.ParseContext;
 import org.apache.tika.parser.Parser;
 import org.apache.tika.parser.pdf.PDFParser;
 import org.apache.tika.sax.BodyContentHandler;
-import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 import org.xml.sax.SAXException;
 
@@ -17,10 +16,9 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
 @Slf4j
-@Service
-public class FileParsingService {
+public class FileParsingUtil {
 
-    public String parseFile(MultipartFile file) throws IOException {
+    public static String parseFile(MultipartFile file) throws IOException {
         String fileName = file.getOriginalFilename();
         if (fileName == null) {
             log.warn("文件名为空");
@@ -49,15 +47,20 @@ public class FileParsingService {
             log.info("文件解析完成: {}, 解析内容长度: {}", fileName, result.length());
             return result;
         } catch (Exception e) {
-            log.warn("特定格式解析失败，使用Tika通用解析: {}", e.getMessage());
+            log.warn("特定格式解析失败: {}, 使用Tika通用解析: {}", e.getMessage(), e.toString());
             // 如果特定格式解析失败，尝试使用Tika通用解析
-            String result = parseWithTika(file);
-            log.info("Tika通用解析完成: {}, 解析内容长度: {}", fileName, result.length());
-            return result;
+            try {
+                String result = parseWithTika(file);
+                log.info("Tika通用解析完成: {}, 解析内容长度: {}", fileName, result.length());
+                return result;
+            } catch (Exception tikaException) {
+                log.error("Tika通用解析也失败: {}, 文件: {}", tikaException.getMessage(), fileName);
+                throw new IOException("文件解析失败: " + tikaException.getMessage(), tikaException);
+            }
         }
     }
 
-    private String parseWithTika(MultipartFile file) throws IOException {
+    private static String parseWithTika(MultipartFile file) throws IOException {
         BodyContentHandler handler = new BodyContentHandler(-1); // -1表示无字符限制
         Metadata metadata = new Metadata();
         try (InputStream inputStream = file.getInputStream()) {
@@ -69,11 +72,11 @@ public class FileParsingService {
         return handler.toString();
     }
 
-    private String parseTxtFile(MultipartFile file) throws IOException {
+    private static String parseTxtFile(MultipartFile file) throws IOException {
         return new String(file.getBytes(), StandardCharsets.UTF_8);
     }
 
-    private String parsePdfFile(MultipartFile file) throws IOException {
+    private static String parsePdfFile(MultipartFile file) throws IOException {
         BodyContentHandler handler = new BodyContentHandler(-1);
         Metadata metadata = new Metadata();
         try (InputStream inputStream = file.getInputStream()) {
@@ -85,43 +88,43 @@ public class FileParsingService {
         return handler.toString();
     }
 
-    private String parseDocFile(MultipartFile file) throws IOException {
+    private static String parseDocFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseDocxFile(MultipartFile file) throws IOException {
+    private static String parseDocxFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseXlsFile(MultipartFile file) throws IOException {
+    private static String parseXlsFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseXlsxFile(MultipartFile file) throws IOException {
+    private static String parseXlsxFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parsePptFile(MultipartFile file) throws IOException {
+    private static String parsePptFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parsePptxFile(MultipartFile file) throws IOException {
+    private static String parsePptxFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseHtmlFile(MultipartFile file) throws IOException {
+    private static String parseHtmlFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseXmlFile(MultipartFile file) throws IOException {
+    private static String parseXmlFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String parseMdFile(MultipartFile file) throws IOException {
+    private static String parseMdFile(MultipartFile file) throws IOException {
         return parseWithTika(file);
     }
 
-    private String getFileExtension(String fileName) {
+    private static String getFileExtension(String fileName) {
         int lastDotIndex = fileName.lastIndexOf('.');
         if (lastDotIndex > 0) {
             return fileName.substring(lastDotIndex + 1);

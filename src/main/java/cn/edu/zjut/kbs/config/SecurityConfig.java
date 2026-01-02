@@ -24,8 +24,13 @@ public class SecurityConfig {
                 .requestMatchers("/api/account/**").permitAll()
                 // 放行 H2 控制台
                 .requestMatchers("/h2-console/**").permitAll()
-                // 其他接口也要放行 (开发阶段方便测试)
-                .anyRequest().permitAll();
+                // 放行前端静态资源
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**", "/**/*.js", "/**/*.css", "/**/*.png", "/**/*.jpg", "/**/*.jpeg", "/**/*.gif", "/**/*.svg").permitAll()
+                // 文件审核接口需要管理员或超管权限
+                .requestMatchers("/api/file/audit/**").hasAnyRole("manager", "root")
+                .requestMatchers("/api/file/pending*").hasAnyRole("manager", "root")
+                // 其他接口需要认证
+                .anyRequest().authenticated();
 
         return http.build();
     }

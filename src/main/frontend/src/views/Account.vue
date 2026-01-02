@@ -116,13 +116,13 @@
     </footer>
 
     <!-- 邮箱验证 Dialog -->
-    <el-dialog 
-      v-model="emailDialogVisible" 
-      title="绑定邮箱" 
-      width="400px" 
-      align-center
-      :modal="false"
-      class="email-dialog"
+    <el-dialog
+        v-model="emailDialogVisible"
+        title="绑定邮箱"
+        width="400px"
+        align-center
+        :modal="false"
+        class="email-dialog"
     >
       <el-form label-width="80px">
         <el-form-item label="邮箱">
@@ -150,13 +150,13 @@
     </transition>
 
     <!-- 忘记密码 Dialog -->
-    <el-dialog 
-      v-model="forgotPasswordDialogVisible" 
-      title="重置密码" 
-      width="400px" 
-      align-center
-      :modal="false"
-      class="email-dialog"
+    <el-dialog
+        v-model="forgotPasswordDialogVisible"
+        title="重置密码"
+        width="400px"
+        align-center
+        :modal="false"
+        class="email-dialog"
     >
       <el-form label-width="80px">
         <el-form-item label="用户名">
@@ -247,19 +247,19 @@ const store = useUserStore()
 const toggleTheme = async (event) => {
   const x = event.clientX
   const y = event.clientY
-  
+
   // 计算需要覆盖整个屏幕的圆形半径（增加额外余量确保覆盖边角）
   const endRadius = Math.hypot(
-    Math.max(x, window.innerWidth - x),
-    Math.max(y, window.innerHeight - y)
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y)
   ) * 1.5  // 增加50%的余量，确保完全覆盖
 
   const oldTheme = theme.value
   const newTheme = oldTheme === 'light' ? 'dark' : 'light'
-  
+
   // 立即切换主题（让按钮文字立即更新）
   theme.value = newTheme
-  
+
   // 创建旧主题的页面副本作为遮罩
   const oldThemeClone = pageRef.value.cloneNode(true)
   oldThemeClone.setAttribute('data-theme', oldTheme)
@@ -273,7 +273,7 @@ const toggleTheme = async (event) => {
     pointer-events: none;
   `
   document.body.appendChild(oldThemeClone)
-  
+
   // 创建新主题的圆形扩散层
   const newThemeClone = pageRef.value.cloneNode(true)
   newThemeClone.setAttribute('data-theme', newTheme)
@@ -288,19 +288,19 @@ const toggleTheme = async (event) => {
     clip-path: circle(0px at ${x}px ${y}px);
   `
   document.body.appendChild(newThemeClone)
-  
+
   // 强制重绘
   await nextTick()
   newThemeClone.offsetHeight
-  
+
   // 添加过渡动画（使用更平滑的缓动函数）
   newThemeClone.style.transition = 'clip-path 0.8s cubic-bezier(0.4, 0, 0.2, 1)'
-  
+
   // 触发圆形扩散动画（从小到大）
   requestAnimationFrame(() => {
     newThemeClone.style.clipPath = `circle(${endRadius}px at ${x}px ${y}px)`
   })
-  
+
   // 动画结束后清理
   setTimeout(() => {
     if (oldThemeClone.parentNode) {
@@ -331,11 +331,11 @@ const login = async () => {
     // 响应拦截器返回的是 Result 对象 { code, message, data }
     // data 才是真正的业务数据
     const data = res.data  // res.data 包含 { token, username, role, userId, email, avatarUrl, fullName, birthday }
-    
+
     if (!data) {
       throw new Error('登录响应数据为空')
     }
-    
+
     const token = data.token
     const roleFromServer = data.role
     const usernameFromServer = data.username
@@ -391,7 +391,7 @@ const sendVerificationCode = async () => {
     codeSending.value = true
     await sendVerificationCodeApi(emailForm.value.email)
     ElMessage.success('验证码已发送，请查收邮件')
-    
+
     // 开始倒计时
     countdown.value = 60
     const timer = setInterval(() => {
@@ -426,7 +426,7 @@ const submitRegisterWithEmail = async () => {
     ElMessage.success('注册成功，请登录')
     emailDialogVisible.value = false
     isRegister.value = false
-    
+
     // 清空表单
     register.value = { username: '', password: '', confirm: '' }
     emailForm.value = { email: '', code: '' }
@@ -465,7 +465,7 @@ const sendForgotPasswordCode = async () => {
     forgotCodeSending.value = true
     await sendVerificationCodeApi(forgotPasswordForm.value.email)
     ElMessage.success('验证码已发送，请查收邮件')
-    
+
     // 开始倒计时
     forgotCountdown.value = 60
     const timer = setInterval(() => {
@@ -484,7 +484,7 @@ const sendForgotPasswordCode = async () => {
 // 提交重置密码
 const submitResetPassword = async () => {
   const form = forgotPasswordForm.value
-  
+
   if (!form.username || !form.email || !form.code || !form.newPassword || !form.confirmPassword) {
     ElMessage.warning('请填写所有字段')
     return
@@ -505,7 +505,7 @@ const submitResetPassword = async () => {
 
     ElMessage.success('密码重置成功，请登录')
     forgotPasswordDialogVisible.value = false
-    
+
     // 清空表单
     forgotPasswordForm.value = {
       username: '',
@@ -632,7 +632,7 @@ html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
   --el-border-color: rgba(255, 255, 255, 0.14);
   --el-text-color-regular: #e6edf3;
   --el-text-color-placeholder: #7d8590;
-  
+
   /* Select 下拉框样式 */
   --el-bg-color-overlay: #161b22;
   --el-fill-color-light: rgba(255, 255, 255, 0.08);
@@ -729,11 +729,11 @@ html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
   line-height: 1.8;
   user-select: none;
   background: linear-gradient(
-    120deg,
-    var(--primary),
-    #3b82f6,
-    #8b5cf6,
-    var(--primary)
+      120deg,
+      var(--primary),
+      #3b82f6,
+      #8b5cf6,
+      var(--primary)
   );
   background-size: 200% auto;
   -webkit-background-clip: text;
@@ -977,11 +977,11 @@ html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
   background-color: var(--dialog-bg) !important;
   border: 3px solid var(--dialog-border);
   border-radius: 20px;
-  box-shadow: 
-    0 30px 60px rgba(0, 0, 0, 0.5),
-    0 15px 30px rgba(0, 0, 0, 0.3),
-    inset 0 2px 4px rgba(255, 255, 255, 0.15),
-    inset 0 -2px 4px rgba(0, 0, 0, 0.1);
+  box-shadow:
+      0 30px 60px rgba(0, 0, 0, 0.5),
+      0 15px 30px rgba(0, 0, 0, 0.3),
+      inset 0 2px 4px rgba(255, 255, 255, 0.15),
+      inset 0 -2px 4px rgba(0, 0, 0, 0.1);
   padding: 0;
   outline: 2px solid rgba(255, 255, 255, 0.15);
   outline-offset: -5px;
@@ -997,10 +997,10 @@ html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
   right: 0;
   height: 1px;
   background: linear-gradient(
-    90deg,
-    transparent,
-    rgba(255, 255, 255, 0.3) 50%,
-    transparent
+      90deg,
+      transparent,
+      rgba(255, 255, 255, 0.3) 50%,
+      transparent
   );
   border-radius: 20px 20px 0 0;
 }
@@ -1078,6 +1078,7 @@ html[data-theme='dark'] .el-popper.is-light .el-popper__arrow::before {
 }
 
 /* Button 样式（只影响 Dialog 内的按钮）*/
+/* Button 样式，仅影响 Dialog 内的按钮 */
 .email-dialog :deep(.el-button) {
   border-radius: 8px;
 }

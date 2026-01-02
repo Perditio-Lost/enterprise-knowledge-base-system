@@ -1,27 +1,41 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.service.FileService;
+import cn.edu.zjut.kbs.service.FileUploadService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
 @Slf4j
 @RestController
-@RequestMapping("/api/fileupload")
+@RequestMapping("/api/file")
 public class FileUploadController {
     
     @Autowired
-    private FileService fileService;
+    private FileUploadService fileUploadService;
     
     @PostMapping("/upload")
     public Result<java.util.Map<String, Object>> fileUpload(
             @RequestParam("file") MultipartFile file,
-            @RequestParam("username") String username,
             @RequestParam(value = "title", required = false) String title,
             @RequestParam(value = "tags", required = false) String tags,
             @RequestParam(value = "keywords", required = false) String keywords) {
+        
+        // 从安全上下文获取当前认证用户
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = null;
+        
+        if (authentication != null && authentication.isAuthenticated() && 
+            !"anonymousUser".equals(authentication.getPrincipal())) {
+            username = authentication.getName();
+        } else {
+            log.error("用户未认证，无法上传文件");
+            return Result.error("用户未认证");
+        }
+        
         try {
             log.info("收到文件上传请求，用户名: {}, 文件名: {}, 标题: {}", username, file.getOriginalFilename(), title);
             
@@ -35,12 +49,12 @@ public class FileUploadController {
                 return Result.error("文件名不能为空");
             }
             
-            Integer fileId = fileService.fileUpload(file, username, title, tags, keywords);
-            log.info("文件上传成功，ID: {}", fileId);
+            Integer fileId = fileUploadService.fileUpload(file, username, title, tags, keywords);
+            log.info("文件上传成功，Redis键: {}", fileId);
             
             java.util.Map<String, Object> response = new java.util.HashMap<>();
-            response.put("message", "File stored in Redis with ID: " + fileId);
-            response.put("id", fileId);
+            response.put("message", "File stored in Redis");
+            // 不再返回键信息，因为前端不需要知道具体的Redis键
             
             return Result.success(response);
         } catch (Exception e) {
@@ -50,7 +64,19 @@ public class FileUploadController {
     }
     
     @GetMapping("/list")
-    public Result<String> getFiles(@RequestParam("username") String username) {
+    public Result<String> getFiles() {
+        // 从安全上下文获取当前认证用户
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = null;
+        
+        if (authentication != null && authentication.isAuthenticated() && 
+            !"anonymousUser".equals(authentication.getPrincipal())) {
+            username = authentication.getName();
+        } else {
+            log.error("用户未认证，无法获取文件列表");
+            return Result.error("用户未认证");
+        }
+        
         try {
             log.info("获取文件列表，用户名: {}", username);
             return Result.success("当前功能仅存储到Redis，不提供文件列表功能");

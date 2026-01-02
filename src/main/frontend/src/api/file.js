@@ -1,9 +1,8 @@
 import request from './request'
 
-export function uploadFileApi(file, username, title, tags, keywords) {
+export function uploadfileApi(file, title, tags, keywords) {
   const formData = new FormData()
   formData.append('file', file)
-  formData.append('username', username)
   formData.append('title', title || '')
   formData.append('tags', tags || '')
   formData.append('keywords', keywords || '')
@@ -16,34 +15,17 @@ export function uploadFileApi(file, username, title, tags, keywords) {
   })
 }
 
-export function getFileDocumentsApi(username) {
+export function getFileDocumentsApi() {
   return request({
     url: '/file/list',
-    method: 'get',
-    params: {
-      username
-    }
-  })
-}
-
-export function getRedisStatusApi() {
-  return request({
-    url: '/redis-verification/status',
-    method: 'get'
-  })
-}
-
-export function checkDocumentInRedisApi(documentId) {
-  return request({
-    url: `/redis-verification/document/${documentId}`,
     method: 'get'
   })
 }
 
 // 审核相关函数
-export function auditFileDocumentApi(documentId, status) {
+export function auditApi(documentId, status) {
   return request({
-    url: `/knowledgeaudit/audit/${documentId}`,
+    url: `/file/audit/${documentId}`,
     method: 'post',
     data: {
       status
@@ -53,7 +35,14 @@ export function auditFileDocumentApi(documentId, status) {
 
 export function getFilesForAuditApi() {
   return request({
-    url: '/knowledgeaudit/pending',
+    url: '/file/pending',
+    method: 'get'
+  })
+}
+
+export function getPendingFilesDetailedApi() {
+  return request({
+    url: '/file/pending/detailed',
     method: 'get'
   })
 }
