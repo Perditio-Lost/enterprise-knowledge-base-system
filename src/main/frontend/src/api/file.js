@@ -15,13 +15,6 @@ export function uploadfileApi(file, title, tags, keywords) {
   })
 }
 
-export function getFileDocumentsApi() {
-  return request({
-    url: '/file/list',
-    method: 'get'
-  })
-}
-
 // 审核相关函数
 export function auditApi(documentId, status) {
   return request({
@@ -30,13 +23,6 @@ export function auditApi(documentId, status) {
     data: {
       status
     }
-  })
-}
-
-export function getFilesForAuditApi() {
-  return request({
-    url: '/file/pending',
-    method: 'get'
   })
 }
 

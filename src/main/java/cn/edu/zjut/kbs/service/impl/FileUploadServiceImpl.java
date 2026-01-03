@@ -78,6 +78,7 @@ public class FileUploadServiceImpl implements FileUploadService {
             return Integer.parseInt(uniqueId);
         } catch (Exception e) {
             log.error("文件上传过程中发生错误: {}", e.getMessage(), e);
+            // 重新抛出异常，让控制器处理
             throw e;
         }
     }
@@ -111,6 +112,12 @@ public class FileUploadServiceImpl implements FileUploadService {
                     break;
                 case '\t':
                     sb.append("\\t");
+                    break;
+                case '\u2028': // 行分隔符
+                    sb.append("\\u2028");
+                    break;
+                case '\u2029': // 段分隔符
+                    sb.append("\\u2029");
                     break;
                 default:
                     // 处理非ASCII字符，特别是中文字符
@@ -157,6 +164,12 @@ public class FileUploadServiceImpl implements FileUploadService {
                 case '\t':
                     sb.append("\\t");
                     break;
+                case '\u2028': // 行分隔符
+                    sb.append("\\u2028");
+                    break;
+                case '\u2029': // 段分隔符
+                    sb.append("\\u2029");
+                    break;
                 default:
                     // 处理非ASCII字符，特别是中文字符
                     if (ch >= 0x0020 && ch <= 0x007e) {
@@ -182,26 +195,6 @@ public class FileUploadServiceImpl implements FileUploadService {
         if (!json.startsWith("{") || !json.endsWith("}")) {
             log.warn("JSON格式可能不正确: {}...{}", json.substring(0, Math.min(50, json.length())), 
                     json.substring(Math.max(0, json.length() - 20)));
-        }
-        
-        // 尝试计算引号数量是否匹配
-        int quoteCount = 0;
-        boolean inEscape = false;
-        for (int i = 0; i < json.length(); i++) {
-            char c = json.charAt(i);
-            if (inEscape) {
-                inEscape = false;
-                continue;
-            }
-            if (c == '\\') {
-                inEscape = true;
-            } else if (c == '"') {
-                quoteCount++;
-            }
-        }
-        
-        if (quoteCount % 2 != 0) {
-            log.warn("JSON中引号数量不匹配");
         }
     }
 }

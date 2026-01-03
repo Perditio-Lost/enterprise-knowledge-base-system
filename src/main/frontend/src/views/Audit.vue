@@ -9,8 +9,6 @@
       <!-- 表格 -->
       <el-table
         :data="fileList"
-        style="width: 100%"
-        :header-cell-style="{ background: 'var(--el-fill-color-light)', color: 'var(--el-text-color-primary)' }"
         v-loading="loading"
       >
         <el-table-column prop="num" label="编号" width="150" />

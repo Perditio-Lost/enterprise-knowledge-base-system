@@ -74,7 +74,7 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import { Close, UploadFilled } from '@element-plus/icons-vue'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadfileApi } from '@/api/file'
 import { useUserStore } from '@/store/user'
 
@@ -107,6 +107,12 @@ const submitUpload = async () => {
     return
   }
   
+  // 检查用户是否已登录
+  if (!userStore.token) {
+    ElMessage.error('请先登录后再上传文件');
+    return;
+  }
+  
   // 将标签数组转换为字符串
   const tagsString = form.tags.join(',')
   
@@ -117,12 +123,6 @@ const submitUpload = async () => {
       // 更新文件上传进度
       file.percentage = 0
       
-      // 检查用户是否已登录
-      if (!userStore.token) {
-        ElMessage.error('请先登录后再上传文件');
-        return;
-      }
-      
       const username = userStore.username;
       console.log('使用用户名:', username);
       const response = await uploadfileApi(file.raw, form.title, tagsString, form.keywords)
@@ -132,24 +132,68 @@ const submitUpload = async () => {
         file.percentage = 100
         ElMessage.success(`${file.name} 上传成功`)
       } else {
-        ElMessage.error(`${file.name} 上传失败: ${response.message || '未知错误'}`)
+        file.percentage = -1 // 标记为失败
+        const errorMsg = response.message || '未知错误'
+        ElMessage.error(`${file.name} 上传失败: ${errorMsg}`)
       }
-    } catch (error) {
+    } catch (error: any) {
       console.error('上传错误:', error)
+      file.percentage = -1 // 标记为失败
+      
       // 防止XSS，对文件名进行基本处理
       const sanitizedName = file.name ? file.name.replace(/[<>'"&]/g, (match) => {
         const escapeMap = {'<': '&lt;', '>': '&gt;', "'": '&#x27;', '"': '&quot;', '&': '&amp;'};
         return escapeMap[match];
       }) : '未知文件';
-      ElMessage.error(`${sanitizedName} 上传失败`)
+      
+      let errorMessage = `${sanitizedName} 上传失败`;
+      
+      // 检查错误类型并提供更具体的错误信息
+      if (error.response) {
+        // 服务器响应错误
+        const status = error.response.status;
+        const errorMsg = error.response.data?.message || error.response.statusText;
+        
+        if (status === 413) { // Payload Too Large
+          errorMessage += ': 文件大小超过50MB限制';
+        } else if (status === 401) { // Unauthorized
+          errorMessage += ': 未授权访问，请重新登录';
+          // 可能需要跳转到登录页面
+        } else if (status === 500) { // Internal Server Error
+          // 显示更具体的服务器错误信息
+          const serverErrorMsg = error.response.data?.message || '服务器内部错误';
+          errorMessage += `: ${serverErrorMsg}`;
+        } else {
+          errorMessage += `: ${status} ${errorMsg}`;
+        }
+      } else if (error.request) {
+        // 请求发送但没有响应
+        errorMessage += ': 网络连接错误，请检查网络连接';
+      } else {
+        // 其他错误
+        errorMessage += `: ${error.message || '未知错误'}`;
+      }
+      
+      ElMessage.error(errorMessage);
     }
   }
-  console.log('上传流程完成');
-  // 上传完成后自动清空文件列表
-  if (uploadRef.value) {
-    uploadRef.value.clearFiles()
+  
+  // 检查是否有上传失败的文件
+  const failedFiles = fileList.value.filter(file => file.percentage === -1);
+  if (failedFiles.length > 0) {
+    console.log(`${failedFiles.length} 个文件上传失败`);
+  } else {
+    console.log('所有文件上传完成');
+    // 上传完成后自动清空文件列表
+    if (uploadRef.value) {
+      uploadRef.value.clearFiles()
+    }
+    fileList.value = []
+    // 清空表单
+    form.title = ''
+    form.tags = []
+    form.keywords = ''
   }
-  fileList.value = []
 }
 
 const handleCancel = () => {

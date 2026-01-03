@@ -2,12 +2,13 @@ package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
 import cn.edu.zjut.kbs.service.FileUploadService;
+import cn.edu.zjut.kbs.util.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @Slf4j
 @RestController
@@ -17,21 +18,29 @@ public class FileUploadController {
     @Autowired
     private FileUploadService fileUploadService;
     
+    @Autowired
+    private JwtUtil jwtUtil;
+    
     @PostMapping("/upload")
     public Result<java.util.Map<String, Object>> fileUpload(
+            HttpServletRequest request,
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "title", required = false) String title,
             @RequestParam(value = "tags", required = false) String tags,
             @RequestParam(value = "keywords", required = false) String keywords) {
         
-        // 从安全上下文获取当前认证用户
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        // 从请求头获取JWT令牌并解析用户信息
+        String token = request.getHeader("Authorization");
         String username = null;
         
-        if (authentication != null && authentication.isAuthenticated() && 
-            !"anonymousUser".equals(authentication.getPrincipal())) {
-            username = authentication.getName();
-        } else {
+        if (token != null && token.startsWith("Bearer ")) {
+            token = token.substring(7);
+            if (jwtUtil.validateToken(token)) {
+                username = jwtUtil.getUsernameFromToken(token);
+            }
+        }
+        
+        if (username == null) {
             log.error("用户未认证，无法上传文件");
             return Result.error("用户未认证");
         }
@@ -49,14 +58,24 @@ public class FileUploadController {
                 return Result.error("文件名不能为空");
             }
             
+            // 检查文件大小（50MB = 52428800 bytes）
+            if (file.getSize() > 52428800) {
+                log.warn("文件大小超过限制: {} bytes", file.getSize());
+                return Result.error("文件大小不能超过50MB");
+            }
+            
             Integer fileId = fileUploadService.fileUpload(file, username, title, tags, keywords);
             log.info("文件上传成功，Redis键: {}", fileId);
             
             java.util.Map<String, Object> response = new java.util.HashMap<>();
             response.put("message", "File stored in Redis");
+            response.put("id", fileId);
             // 不再返回键信息，因为前端不需要知道具体的Redis键
             
             return Result.success(response);
+        } catch (IllegalArgumentException e) {
+            log.error("参数错误: {}", e.getMessage(), e);
+            return Result.error("参数错误: " + e.getMessage());
         } catch (Exception e) {
             log.error("文件上传失败: {}", e.getMessage(), e);
             return Result.error("文件上传失败: " + e.getMessage());
@@ -64,15 +83,19 @@ public class FileUploadController {
     }
     
     @GetMapping("/list")
-    public Result<String> getFiles() {
-        // 从安全上下文获取当前认证用户
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+    public Result<String> getFiles(HttpServletRequest request) {
+        // 从请求头获取JWT令牌并解析用户信息
+        String token = request.getHeader("Authorization");
         String username = null;
         
-        if (authentication != null && authentication.isAuthenticated() && 
-            !"anonymousUser".equals(authentication.getPrincipal())) {
-            username = authentication.getName();
-        } else {
+        if (token != null && token.startsWith("Bearer ")) {
+            token = token.substring(7);
+            if (jwtUtil.validateToken(token)) {
+                username = jwtUtil.getUsernameFromToken(token);
+            }
+        }
+        
+        if (username == null) {
             log.error("用户未认证，无法获取文件列表");
             return Result.error("用户未认证");
         }
