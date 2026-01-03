@@ -1,20 +1,15 @@
 package cn.edu.zjut.kbs.config;
 
-import cn.edu.zjut.kbs.util.JwtAuthenticationUtil;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
-
-    @Autowired
-    private JwtAuthenticationUtil jwtAuthenticationFilter;
 
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
@@ -25,8 +20,6 @@ public class SecurityConfig {
                 .cors().and()
                 // 3. 允许 H2 控制台使用 iframe (这一步对 H2 很重要！)
                 .headers().frameOptions().disable().and()
-                // 添加JWT过滤器
-                .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class)
                 .authorizeHttpRequests()
                 // 放行登录、注册接口
                 .requestMatchers("/api/account/**").permitAll()
@@ -34,9 +27,16 @@ public class SecurityConfig {
                 .requestMatchers("/h2-console/**").permitAll()
                 // 放行前端静态资源
                 .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**").permitAll()
-                // 其他接口需要认证
-                .anyRequest().authenticated();
+                // 其他接口需要认证（但认证逻辑在业务层实现）
+                .anyRequest().permitAll();
 
         return http.build();
+    }
+    
+    // 配置静态资源不经过Spring Security过滤器
+    @Bean
+    public WebSecurityCustomizer webSecurityCustomizer() {
+        return (web) -> web.ignoring()
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**");
     }
 }

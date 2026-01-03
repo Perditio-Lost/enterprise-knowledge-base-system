@@ -3,7 +3,7 @@ package cn.edu.zjut.kbs.dto;
 import lombok.Data;
 
 @Data
-public class PendingFileDto {
+public class PendingFileRequest {
     private String id;
     private String num;
     private String title;
@@ -15,11 +15,11 @@ public class PendingFileDto {
     private String content;
     
     // 构造函数
-    public PendingFileDto() {}
+    public PendingFileRequest() {}
     
-    public PendingFileDto(String id, String num, String title, String keywords, 
-                         String uploader, String uploadedAt, String originalFilename, 
-                         String tags, String content) {
+    public PendingFileRequest(String id, String num, String title, String keywords,
+                              String uploader, String uploadedAt, String originalFilename,
+                              String tags, String content) {
         this.id = id;
         this.num = num;
         this.title = title;

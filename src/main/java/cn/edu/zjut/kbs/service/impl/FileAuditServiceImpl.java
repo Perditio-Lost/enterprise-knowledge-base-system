@@ -1,20 +1,23 @@
 package cn.edu.zjut.kbs.service.impl;
 
-import cn.edu.zjut.kbs.dto.PendingFileDto;
+import cn.edu.zjut.kbs.dto.PendingFileRequest;
+import cn.edu.zjut.kbs.entity.KnowledgeBase;
+import cn.edu.zjut.kbs.entity.KnowledgeContent;
+import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.service.FileAuditService;
+import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
-import java.time.OffsetDateTime;
-import java.time.format.DateTimeFormatter;
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 
 @Slf4j
 @Service
@@ -23,6 +26,9 @@ public class FileAuditServiceImpl implements FileAuditService {
     @Autowired
     private RedisUtil redisUtil;
     
+    @Autowired
+    private JwtUtil jwtUtil;
+
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
     
     @Override
@@ -45,10 +51,10 @@ public class FileAuditServiceImpl implements FileAuditService {
             
             if ("approved".equals(status)) {
                 // 审核通过，从JSON中提取内容
-                
+
                 // 从Redis中删除已审核的内容
                 redisUtil.delete(redisKey);
-                
+
                 log.info("文件审核通过，已从Redis删除，文件ID: {}", fileId);
                 return true;
             } else if ("rejected".equals(status)) {
@@ -102,7 +108,7 @@ public class FileAuditServiceImpl implements FileAuditService {
     }
     
     @Override
-    public List<PendingFileDto> getPendingAuditFilesDetailed() {
+    public List<PendingFileRequest> getPendingAuditFilesDetailed() {
         // 检查当前用户是否有审核权限
         if (!hasAuditPermission()) {
             log.warn("用户没有查看待审核文件详细列表的权限");
@@ -111,7 +117,7 @@ public class FileAuditServiceImpl implements FileAuditService {
         
         // 获取所有在Redis中的文件键
         Set<String> keys = redisUtil.getKeys(REDIS_FILE_KEY_PREFIX + "*");
-        List<PendingFileDto> pendingFiles = new ArrayList<>();
+        List<PendingFileRequest> pendingFiles = new ArrayList<>();
         
         for (String key : keys) {
             // 提取文件ID
@@ -121,7 +127,7 @@ public class FileAuditServiceImpl implements FileAuditService {
                 // 从Redis获取文件信息
                 String content = (String) redisUtil.get(key);
                 if (content != null) {
-                    PendingFileDto fileDto = parseJsonToDto(content, String.valueOf(fileId));
+                    PendingFileRequest fileDto = parseJsonToDto(content, String.valueOf(fileId));
                     pendingFiles.add(fileDto);
                 }
             } catch (NumberFormatException e) {
@@ -135,7 +141,7 @@ public class FileAuditServiceImpl implements FileAuditService {
         return pendingFiles;
     }
     
-    private PendingFileDto parseJsonToDto(String jsonContent, String fileId) {
+    private PendingFileRequest parseJsonToDto(String jsonContent, String fileId) {
         // 从JSON中提取所有字段
         String num = extractFieldFromJson(jsonContent, "num");
         String title = extractFieldFromJson(jsonContent, "title");
@@ -146,7 +152,16 @@ public class FileAuditServiceImpl implements FileAuditService {
         String tags = extractFieldFromJson(jsonContent, "tags");
         String content = extractFieldFromJson(jsonContent, "content");
         
-        return new PendingFileDto(fileId, num, title, keywords, uploader, uploadedAt, 
+        // 对内容进行转义字符处理，使预览时显示实际字符
+        content = unescapeJsonString(content);
+        title = unescapeJsonString(title);
+        keywords = unescapeJsonString(keywords);
+        uploader = unescapeJsonString(uploader);
+        uploadedAt = unescapeJsonString(uploadedAt);
+        originalFilename = unescapeJsonString(originalFilename);
+        tags = unescapeJsonString(tags);
+        
+        return new PendingFileRequest(fileId, num, title, keywords, uploader, uploadedAt,
                                  originalFilename, tags, content);
     }
     
@@ -162,16 +177,17 @@ public class FileAuditServiceImpl implements FileAuditService {
                 for (int i = fieldStart; i < jsonContent.length(); i++) {
                     char c = jsonContent.charAt(i);
                     
+                    if (c == '\\' && !escaped) {
+                        escaped = true;
+                        continue;
+                    }
+                    
                     if (!escaped && c == '"') {
                         fieldEnd = i;
                         break;
                     }
                     
-                    if (c == '\\') {
-                        escaped = !escaped;
-                    } else {
-                        escaped = false;
-                    }
+                    escaped = false;
                 }
                 
                 if (fieldEnd != -1) {
@@ -188,29 +204,31 @@ public class FileAuditServiceImpl implements FileAuditService {
     private String extractTitleFromJson(String jsonContent) {
         // 从JSON中提取title字段的值
         try {
-            int titleStart = jsonContent.indexOf("\"title\":\"");
-            if (titleStart != -1) {
-                titleStart += 9; // 跳过"title":"这9个字符
+            String fieldPattern = "\"title\":\"";
+            int fieldStart = jsonContent.indexOf(fieldPattern);
+            if (fieldStart != -1) {
+                fieldStart += fieldPattern.length();
                 
-                int titleEnd = -1;
+                int fieldEnd = -1;
                 boolean escaped = false;
-                for (int i = titleStart; i < jsonContent.length(); i++) {
+                for (int i = fieldStart; i < jsonContent.length(); i++) {
                     char c = jsonContent.charAt(i);
                     
+                    if (c == '\\' && !escaped) {
+                        escaped = true;
+                        continue;
+                    }
+                    
                     if (!escaped && c == '"') {
-                        titleEnd = i;
+                        fieldEnd = i;
                         break;
                     }
                     
-                    if (c == '\\') {
-                        escaped = !escaped;
-                    } else {
-                        escaped = false;
-                    }
+                    escaped = false;
                 }
                 
-                if (titleEnd != -1) {
-                    return jsonContent.substring(titleStart, titleEnd);
+                if (fieldEnd != -1) {
+                    return jsonContent.substring(fieldStart, fieldEnd);
                 }
             }
         } catch (Exception e) {
@@ -222,16 +240,60 @@ public class FileAuditServiceImpl implements FileAuditService {
     }
     
     private boolean hasAuditPermission() {
-        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication == null || !authentication.isAuthenticated()) {
+        // 从请求头获取JWT令牌
+        HttpServletRequest request = ((ServletRequestAttributes) RequestContextHolder.currentRequestAttributes()).getRequest();
+        String bearerToken = request.getHeader("Authorization");
+        if (bearerToken == null || !bearerToken.startsWith("Bearer ")) {
+            log.warn("没有找到JWT令牌");
             return false;
         }
         
-        // 检查用户是否具有管理员或root角色
-        return authentication.getAuthorities().stream()
-                .anyMatch(grantedAuthority -> 
-                    "ROLE_manager".equals(grantedAuthority.getAuthority()) || 
-                    "ROLE_root".equals(grantedAuthority.getAuthority())
-                );
+        String token = bearerToken.substring(7);
+        
+        // 验证令牌是否有效
+        if (!jwtUtil.validateToken(token)) {
+            log.warn("JWT令牌无效或已过期");
+            return false;
+        }
+        
+        try {
+            String roleStr = jwtUtil.getRoleFromToken(token);
+            if (roleStr == null) {
+                log.warn("无法从JWT令牌中获取角色信息");
+                return false;
+            }
+            
+            // 检查角色是否为管理员或root
+            RoleEnum role = RoleEnum.valueOf(roleStr.toLowerCase());
+            boolean hasPermission = role == RoleEnum.manager || role == RoleEnum.root;
+            
+            if (!hasPermission) {
+                log.warn("用户角色 {} 没有审核权限", roleStr);
+            }
+            
+            return hasPermission;
+        } catch (Exception e) {
+            log.error("检查审核权限时出错: {}", e.getMessage(), e);
+            return false;
+        }
+    }
+    
+    /**
+     * 将JSON字符串中的转义字符转换为实际字符
+     * @param jsonString 包含转义字符的JSON字符串
+     * @return 转换后的字符串，其中\n \t等转义字符被替换为实际字符
+     */
+    private String unescapeJsonString(String jsonString) {
+        if (jsonString == null || jsonString.isEmpty()) {
+            return jsonString;
+        }
+        
+        return jsonString
+            .replace("\\n", "\n")      // 换行符
+            .replace("\\t", "\t")      // 制表符
+            .replace("\\r", "\r")      // 回车符
+            .replace("\\\"", "\"")     // 双引号
+            .replace("\\'", "'")       // 单引号
+            .replace("\\\\", "\\");    // 反斜杠
     }
 }

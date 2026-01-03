@@ -1,6 +1,6 @@
 package cn.edu.zjut.kbs.service;
 
-import cn.edu.zjut.kbs.dto.PendingFileDto;
+import cn.edu.zjut.kbs.dto.PendingFileRequest;
 import java.util.List;
 
 public interface FileAuditService {
@@ -9,5 +9,5 @@ public interface FileAuditService {
     
     List<String> getPendingAuditFiles();
     
-    List<PendingFileDto> getPendingAuditFilesDetailed();
+    List<PendingFileRequest> getPendingAuditFilesDetailed();
 }
