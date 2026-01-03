@@ -32,17 +32,20 @@ public class FileUploadController {
         // 从请求头获取JWT令牌并解析用户信息
         String token = request.getHeader("Authorization");
         String username = null;
+        String role = null;
         
         if (token != null && token.startsWith("Bearer ")) {
             token = token.substring(7);
             if (jwtUtil.validateToken(token)) {
                 username = jwtUtil.getUsernameFromToken(token);
+                role = jwtUtil.getRoleFromToken(token);
             }
         }
         
-        if (username == null) {
-            log.error("用户未认证，无法上传文件");
-            return Result.error("用户未认证");
+        // 检查用户角色权限
+        if (role == null || (!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
+            log.error("用户角色无效，无法上传文件: {}", role);
+            return Result.error("用户角色无效");
         }
         
         try {
@@ -87,17 +90,20 @@ public class FileUploadController {
         // 从请求头获取JWT令牌并解析用户信息
         String token = request.getHeader("Authorization");
         String username = null;
+        String role = null;
         
         if (token != null && token.startsWith("Bearer ")) {
             token = token.substring(7);
             if (jwtUtil.validateToken(token)) {
                 username = jwtUtil.getUsernameFromToken(token);
+                role = jwtUtil.getRoleFromToken(token);
             }
         }
         
-        if (username == null) {
-            log.error("用户未认证，无法获取文件列表");
-            return Result.error("用户未认证");
+        // 检查用户角色权限
+        if (role == null || (!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
+            log.error("用户角色无效，无法获取文件列表: {}", role);
+            return Result.error("用户角色无效");
         }
         
         try {
