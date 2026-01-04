@@ -4,14 +4,19 @@ import cn.edu.zjut.kbs.dto.PendingFileRequest;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.entity.KnowledgeContent;
 import cn.edu.zjut.kbs.enums.RoleEnum;
+import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
+import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
+import cn.edu.zjut.kbs.util.HanLPUtil;
 import cn.edu.zjut.kbs.util.JwtUtil;
+import cn.edu.zjut.kbs.util.LuceneUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import jakarta.servlet.http.HttpServletRequest;
+import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -28,6 +33,18 @@ public class FileAuditServiceImpl implements FileAuditService {
     
     @Autowired
     private JwtUtil jwtUtil;
+    
+    @Autowired
+    private KnowledgeBaseRepository knowledgeBaseRepository;
+    
+    @Autowired
+    private KnowledgeContentRepository knowledgeContentRepository;
+    
+    @Autowired
+    private LuceneUtil luceneUtil;
+    
+    @Autowired
+    private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
 
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
     
@@ -50,12 +67,92 @@ public class FileAuditServiceImpl implements FileAuditService {
             }
             
             if ("approved".equals(status)) {
-                // 审核通过，从JSON中提取内容
+                // 审核通过，将内容存入数据库并建立Lucene索引
+                log.info("开始处理审核通过的文件，文件ID: {}", fileId);
+                
+                // 从Redis中解析JSON内容
+                String num = extractFieldFromJson(content, "num");
+                String title = extractFieldFromJson(content, "title");
+                String keywords = extractFieldFromJson(content, "keywords");
+                String uploader = extractFieldFromJson(content, "uploader");
+                String uploadedAtStr = extractFieldFromJson(content, "uploaded_at");
+                String originalContent = extractFieldFromJson(content, "content");
+                String correctedContent = extractFieldFromJson(content, "content_corrected");
+                String pinyinContent = extractFieldFromJson(content, "content_pinyin");
+                String pinyinShortContent = extractFieldFromJson(content, "content_pinyin_short");
+                
+                // 对内容进行转义字符处理
+                title = unescapeJsonString(title);
+                keywords = unescapeJsonString(keywords);
+                uploader = unescapeJsonString(uploader);
+                uploadedAtStr = unescapeJsonString(uploadedAtStr);
+                originalContent = unescapeJsonString(originalContent);
+                correctedContent = unescapeJsonString(correctedContent);
+                pinyinContent = unescapeJsonString(pinyinContent);
+                pinyinShortContent = unescapeJsonString(pinyinShortContent);
+                
+                // 将上传时间字符串转换为OffsetDateTime
+                OffsetDateTime uploadedAt = OffsetDateTime.parse(uploadedAtStr);
+                
+                // 创建KnowledgeBase实体并保存到数据库
+                KnowledgeBase knowledgeBase = new KnowledgeBase();
+                knowledgeBase.setNum(num);
+                knowledgeBase.setTitle(title);
+                knowledgeBase.setKeywords(keywords);
+                knowledgeBase.setUploader(uploader);
+                knowledgeBase.setUploadedAt(uploadedAt);
+                knowledgeBase.setUpdatedAt(uploadedAt);
+                
+                KnowledgeBase savedKnowledgeBase = knowledgeBaseRepository.save(knowledgeBase);
+                
+                // 创建KnowledgeContent实体并保存到数据库
+                KnowledgeContent knowledgeContent = new KnowledgeContent();
+                knowledgeContent.setKbId(savedKnowledgeBase.getId());
+                knowledgeContent.setContent(originalContent);
+                knowledgeContent.setContentCorrected(correctedContent);
+                knowledgeContent.setContentPinyin(pinyinContent);
+                knowledgeContent.setContentPinyinShort(pinyinShortContent);
+
+                KnowledgeContent savedKnowledgeContent;
+                try {
+                    savedKnowledgeContent = knowledgeContentRepository.save(knowledgeContent);
+                    
+                    log.info("保存后的KnowledgeContent实体:");
+                    log.info("  kbId: {}", savedKnowledgeContent.getKbId());
+                    log.info("  content长度: {}", savedKnowledgeContent.getContent() != null ? savedKnowledgeContent.getContent().length() : 0);
+                    log.info("  contentCorrected长度: {}", savedKnowledgeContent.getContentCorrected() != null ? savedKnowledgeContent.getContentCorrected().length() : 0);
+                    log.info("  contentPinyin长度: {}", savedKnowledgeContent.getContentPinyin() != null ? savedKnowledgeContent.getContentPinyin().length() : 0);
+                    log.info("  contentPinyinShort长度: {}", savedKnowledgeContent.getContentPinyinShort() != null ? savedKnowledgeContent.getContentPinyinShort().length() : 0);
+                    log.info("保存知识内容实体: {}", savedKnowledgeContent);
+                } catch (Exception e) {
+                    log.error("保存KnowledgeContent实体时发生异常: {}", e.getMessage(), e);
+                    log.error("原始content长度: {}", knowledgeContent.getContent() != null ? knowledgeContent.getContent().length() : 0);
+                    log.error("原始contentCorrected长度: {}", knowledgeContent.getContentCorrected() != null ? knowledgeContent.getContentCorrected().length() : 0);
+                    throw e; // 重新抛出异常
+                }
+
+                // 建立Lucene索引
+                try {
+                    luceneUtil.addDocumentToIndex(
+                        savedKnowledgeBase.getId(),
+                        title,
+                        originalContent,
+                        correctedContent,
+                        pinyinContent,
+                        pinyinShortContent
+                    );
+                    log.info("Lucene索引已为知识库ID {} 创建", savedKnowledgeBase.getId());
+                } catch (Exception e) {
+                    log.error("创建Lucene索引失败，知识库ID: {}, 错误: {}", savedKnowledgeBase.getId(), e.getMessage(), e);
+                    e.printStackTrace(); // 添加更详细的错误信息
+                    // 即使索引创建失败，也要继续完成其他操作
+                }
 
                 // 从Redis中删除已审核的内容
                 redisUtil.delete(redisKey);
 
-                log.info("文件审核通过，已从Redis删除，文件ID: {}", fileId);
+                log.info("文件审核通过，已保存到数据库和Lucene索引，文件ID: {}", fileId);
+                log.info("KnowledgeBase ID: {}, KnowledgeContent ID: {} 都已处理完成", savedKnowledgeBase.getId(), savedKnowledgeContent.getKbId());
                 return true;
             } else if ("rejected".equals(status)) {
                 // 审核拒绝，从Redis中删除内容
@@ -151,6 +248,9 @@ public class FileAuditServiceImpl implements FileAuditService {
         String originalFilename = extractFieldFromJson(jsonContent, "originalFilename");
         String tags = extractFieldFromJson(jsonContent, "tags");
         String content = extractFieldFromJson(jsonContent, "content");
+        String contentCorrected = extractFieldFromJson(jsonContent, "content_corrected");
+        String contentPinyin = extractFieldFromJson(jsonContent, "content_pinyin");
+        String contentPinyinShort = extractFieldFromJson(jsonContent, "content_pinyin_short");
         
         // 对内容进行转义字符处理，使预览时显示实际字符
         content = unescapeJsonString(content);
@@ -160,9 +260,13 @@ public class FileAuditServiceImpl implements FileAuditService {
         uploadedAt = unescapeJsonString(uploadedAt);
         originalFilename = unescapeJsonString(originalFilename);
         tags = unescapeJsonString(tags);
+        contentCorrected = unescapeJsonString(contentCorrected);
+        contentPinyin = unescapeJsonString(contentPinyin);
+        contentPinyinShort = unescapeJsonString(contentPinyinShort);
         
         return new PendingFileRequest(fileId, num, title, keywords, uploader, uploadedAt,
-                                 originalFilename, tags, content);
+                                 originalFilename, tags, content, contentCorrected,
+                                 contentPinyin, contentPinyinShort);
     }
     
     private String extractFieldFromJson(String jsonContent, String fieldName) {
@@ -265,7 +369,7 @@ public class FileAuditServiceImpl implements FileAuditService {
             
             // 检查角色是否为管理员或root
             RoleEnum role = RoleEnum.valueOf(roleStr.toLowerCase());
-            boolean hasPermission = role == RoleEnum.manager || role == RoleEnum.root;
+            boolean hasPermission = (role == RoleEnum.manager || role == RoleEnum.root);
             
             if (!hasPermission) {
                 log.warn("用户角色 {} 没有审核权限", roleStr);
@@ -277,23 +381,60 @@ public class FileAuditServiceImpl implements FileAuditService {
             return false;
         }
     }
-    
+
     /**
      * 将JSON字符串中的转义字符转换为实际字符
      * @param jsonString 包含转义字符的JSON字符串
-     * @return 转换后的字符串，其中\n \t等转义字符被替换为实际字符
+     * @return 转换后的字符串，其中\\n \\t等转义字符被替换为实际字符
      */
     private String unescapeJsonString(String jsonString) {
         if (jsonString == null || jsonString.isEmpty()) {
             return jsonString;
         }
         
-        return jsonString
+        String result = jsonString
             .replace("\\n", "\n")      // 换行符
             .replace("\\t", "\t")      // 制表符
             .replace("\\r", "\r")      // 回车符
             .replace("\\\"", "\"")     // 双引号
             .replace("\\'", "'")       // 单引号
             .replace("\\\\", "\\");    // 反斜杠
+        
+        // 处理Unicode转义序列 (\\uXXXX)
+        result = unescapeUnicode(result);
+        
+        return result;
+    }
+    
+    /**
+     * 处理Unicode转义序列
+     * @param input 包含Unicode转义序列的字符串
+     * @return 转换后的字符串
+     */
+    private String unescapeUnicode(String input) {
+        if (input == null) {
+            return input;
+        }
+        
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < input.length(); i++) {
+            char ch = input.charAt(i);
+            if (ch == '\\' && i + 5 < input.length() && input.charAt(i + 1) == 'u') {
+                // 提取Unicode转义序列
+                String hexCode = input.substring(i + 2, i + 6);
+                try {
+                    int codePoint = Integer.parseInt(hexCode, 16);
+                    sb.append((char) codePoint);
+                    i += 5; // 跳过 \\uXXXX
+                } catch (NumberFormatException e) {
+                    // 如果不是有效的Unicode转义序列，则保留原字符
+                    sb.append(ch);
+                }
+            } else {
+                sb.append(ch);
+            }
+        }
+        
+        return sb.toString();
     }
 }

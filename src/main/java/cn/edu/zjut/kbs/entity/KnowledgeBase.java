@@ -22,8 +22,8 @@ public class KnowledgeBase {
     @Column(name = "keywords", columnDefinition = "TEXT")
     private String keywords; // 关键字
     
-    @Column(name = "uploader")
-    private String uploader; // 上传者用户名
+    @Column(name = "uploader", length = 50, columnDefinition = "VARCHAR(50) REFERENCES account(username)")
+    private String uploader; // 上传者用户名，关联到account表的username字段
     
     @Column(name = "uploaded_at", nullable = false)
     private OffsetDateTime uploadedAt; // 上传时间

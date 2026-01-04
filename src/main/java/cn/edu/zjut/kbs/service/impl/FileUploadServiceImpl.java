@@ -2,6 +2,7 @@ package cn.edu.zjut.kbs.service.impl;
 
 import cn.edu.zjut.kbs.service.FileUploadService;
 import cn.edu.zjut.kbs.util.FileParsingUtil;
+import cn.edu.zjut.kbs.util.HanLPUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,10 +29,15 @@ public class FileUploadServiceImpl implements FileUploadService {
             String content = FileParsingUtil.parseFile(file);
             log.info("文件解析完成，内容长度: {}", content.length());
             
-            // 2. 生成唯一标识符（使用时间戳）
+            // 2. 使用HanLP处理文本：标准化 -> 生成拼音
+            log.info("开始使用HanLP处理文本");
+            HanLPUtil.ProcessedText processedText = HanLPUtil.processText(content);
+            log.info("HanLP文本处理完成");
+            
+            // 3. 生成唯一标识符（使用时间戳）
             String uniqueId = String.valueOf(System.currentTimeMillis() / 1000);
             
-            // 3. 存储到Redis
+            // 4. 存储到Redis
             String redisKey = REDIS_FILE_KEY_PREFIX + uniqueId;
             
             // 创建包含文件信息的JSON字符串，匹配数据库字段结构
@@ -48,6 +54,9 @@ public class FileUploadServiceImpl implements FileUploadService {
             // knowledge_content 表字段
             jsonBuilder.append("\"file_url\":\"\",");
             jsonBuilder.append("\"content\":\"").append(escapeJsonForNaturalLanguage(content)).append("\",");
+            jsonBuilder.append("\"content_corrected\":\"").append(escapeJsonForNaturalLanguage(processedText.getCorrectedText())).append("\",");
+            jsonBuilder.append("\"content_pinyin\":\"").append(escapeJsonForNaturalLanguage(processedText.getPinyin())).append("\",");
+            jsonBuilder.append("\"content_pinyin_short\":\"").append(escapeJsonForNaturalLanguage(processedText.getPinyinFirstLetter())).append("\",");
             // 额外字段
             jsonBuilder.append("\"originalFilename\":\"").append(escapeJson(file.getOriginalFilename())).append("\",");
             jsonBuilder.append("\"tags\":\"").append(escapeJson(tags != null ? tags : "")).append("\"");

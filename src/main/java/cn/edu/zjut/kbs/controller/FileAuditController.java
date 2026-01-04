@@ -12,13 +12,15 @@ import java.util.List;
 @Slf4j
 @RestController
 @RequestMapping("/api/file")
-public class FileAuditController {
+public class
+FileAuditController {
     
     @Autowired
     private FileAuditService fileAuditService;
     
     @PostMapping("/audit/{id}")
-    public Result<String> fileAudit(@PathVariable Integer id, @RequestParam String status) {
+    public Result<String> fileAudit(@PathVariable Integer id, @RequestBody java.util.Map<String, String> requestBody) {
+        String status = requestBody.get("status");
         try {
             log.info("开始审核文件，ID: {}, 状态: {}", id, status);
             boolean success = fileAuditService.fileAudit(id, status);
