@@ -56,6 +56,10 @@
             <el-icon><UploadFilled /></el-icon>
             <span>上传贡献</span>
           </el-menu-item>
+          <el-menu-item index="/app/knowledge-comment">
+            <el-icon><ChatDotRound /></el-icon>
+            <span>知识评论</span>
+          </el-menu-item>
           <el-menu-item index="/app/review">
             <el-icon><Stamp /></el-icon>
             <span>知识审核</span>
@@ -98,6 +102,7 @@
           <el-menu-item index="/app/search"><el-icon><Search /></el-icon> 全文检索</el-menu-item>
           <el-menu-item index="/app/graph"><el-icon><Share /></el-icon> 知识图谱</el-menu-item>
           <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon> 上传贡献</el-menu-item>
+          <el-menu-item index="/app/knowledge-comment"><el-icon><ChatDotRound /></el-icon> 知识评论</el-menu-item>
           <el-menu-item index="/app/review"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
           <el-menu-item index="/app/accounts"><el-icon><User /></el-icon> 账号管理</el-menu-item>
         </el-menu>
@@ -139,7 +144,7 @@ import { useRouter } from 'vue-router'
 import {
   Sunny, Moon, Menu,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  SwitchButton, Star, Clock
+  SwitchButton, Star, Clock, ChatDotRound
 } from '@element-plus/icons-vue'
 
 import { getWeather, getCity } from '@/api/weather'
