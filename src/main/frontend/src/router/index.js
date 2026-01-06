@@ -1,12 +1,16 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
+// 登录页
 import Account from '@/views/Account.vue'
+// 主布局
 import MainLayout from '@/layout/MainLayout.vue'
+// 主页面
 import Dashboard from '@/views/Dashboard.vue'
 import Upload from "@/views/Upload.vue";
 import AiChatTest from "@/views/AiChatTest.vue";
 import ReviewManage from "@/views/ReviewManage.vue";
 import KnowledgeComment from "@/views/KnowledgeComment.vue";
+import Audit from "@/views/Audit.vue";
 
 const router = createRouter({
     history: createWebHistory(),
@@ -53,12 +57,10 @@ const router = createRouter({
                     path: '/app/upload',
                     component: Upload
                 },
-
-                // {
-                //     path: '/app/ai-chat',
-                //     component: AiChatTest
-                // },
-
+                {
+                    path: '/app/audit',
+                    component: Audit,
+                },
                 {
                     path: '/app/ai-chat',
                     component: AiChatTest

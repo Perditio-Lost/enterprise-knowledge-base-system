@@ -40,6 +40,7 @@
 
     <div class="upload-main">
       <el-upload
+          ref="uploadRef"
           class="upload-area"
           drag
           action="#"
@@ -49,6 +50,7 @@
       >
         <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
         <div class="el-upload__text">将文件拖到此处，或 <em>点击上传</em></div>
+        <div class="el-upload__tip">支持的格式：TXT、PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、HTML、HTM、XML、MD 等</div>
       </el-upload>
 
       <div v-if="fileList.length > 0" class="progress-list">
@@ -72,11 +74,17 @@
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
 import { Close, UploadFilled } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { uploadFile } from '@/api/file'
+import { useUserStore } from '@/store/user'
 
 const form = reactive({ title: '', tags: [] as string[], keywords: '' })
 const tagInput = ref('')
 const tagInputRef = ref<HTMLInputElement | null>(null)
 const fileList = ref<any[]>([])
+const uploadRef = ref<any>(null)
+
+const userStore = useUserStore()
 
 const addTag = () => {
   const val = tagInput.value.trim()
@@ -91,13 +99,113 @@ const handleTagBackspace = () => {
 }
 const focusTagInput = () => tagInputRef.value?.focus()
 const handleFileChange = (file: any, currentFileList: any[]) => fileList.value = currentFileList
-const submitUpload = () => console.log('Submit:', form, fileList.value)
+
+const submitUpload = async () => {
+  console.log('新的上传函数被调用');
+  if (fileList.value.length === 0) {
+    ElMessage.warning('请选择要上传的文件')
+    return
+  }
+  
+  // 检查用户是否已登录
+  if (!userStore.token) {
+    ElMessage.error('请先登录后再上传文件');
+    return;
+  }
+  
+  // 将标签数组转换为字符串
+  const tagsString = form.tags.join(',')
+  
+  // 遍历文件列表，逐个上传
+  for (const file of fileList.value) {
+    console.log('正在处理文件:', file.name);
+    try {
+      // 更新文件上传进度
+      file.percentage = 0
+      
+      const username = userStore.username;
+      console.log('使用用户名:', username);
+      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords)
+      console.log('API响应:', response);
+      
+      if (response.code === 200) {
+        file.percentage = 100
+        ElMessage.success(`${file.name} 上传成功`)
+      } else {
+        file.percentage = -1 // 标记为失败
+        const errorMsg = response.message || '未知错误'
+        ElMessage.error(`${file.name} 上传失败: ${errorMsg}`)
+      }
+    } catch (error: any) {
+      console.error('上传错误:', error)
+      file.percentage = -1 // 标记为失败
+      
+      // 防止XSS，对文件名进行基本处理
+      const sanitizedName = file.name ? file.name.replace(/[<>'"&]/g, (match) => {
+        const escapeMap = {'<': '&lt;', '>': '&gt;', "'": '&#x27;', '"': '&quot;', '&': '&amp;'};
+        return escapeMap[match];
+      }) : '未知文件';
+      
+      let errorMessage = `${sanitizedName} 上传失败`;
+      
+      // 检查错误类型并提供更具体的错误信息
+      if (error.response) {
+        // 服务器响应错误
+        const status = error.response.status;
+        const errorMsg = error.response.data?.message || error.response.statusText;
+        
+        if (status === 413) { // Payload Too Large
+          errorMessage += ': 文件大小超过50MB限制';
+        } else if (status === 401) { // Unauthorized
+          errorMessage += ': 未授权访问，请重新登录';
+          // 可能需要跳转到登录页面
+        } else if (status === 500) { // Internal Server Error
+          // 显示更具体的服务器错误信息
+          const serverErrorMsg = error.response.data?.message || '服务器内部错误';
+          errorMessage += `: ${serverErrorMsg}`;
+        } else {
+          errorMessage += `: ${status} ${errorMsg}`;
+        }
+      } else if (error.request) {
+        // 请求发送但没有响应
+        errorMessage += ': 网络连接错误，请检查网络连接';
+      } else {
+        // 其他错误
+        errorMessage += `: ${error.message || '未知错误'}`;
+      }
+      
+      ElMessage.error(errorMessage);
+    }
+  }
+  
+  // 检查是否有上传失败的文件
+  const failedFiles = fileList.value.filter(file => file.percentage === -1);
+  if (failedFiles.length > 0) {
+    console.log(`${failedFiles.length} 个文件上传失败`);
+  } else {
+    console.log('所有文件上传完成');
+    // 上传完成后自动清空文件列表
+    if (uploadRef.value) {
+      uploadRef.value.clearFiles()
+    }
+    fileList.value = []
+    // 清空表单
+    form.title = ''
+    form.tags = []
+    form.keywords = ''
+  }
+}
+
 const handleCancel = () => {
   // 清空逻辑
   form.title = ''
   form.tags = []
   form.keywords = ''
   fileList.value = []
+  // 清空el-upload组件内部的文件列表
+  if (uploadRef.value) {
+    uploadRef.value.clearFiles()
+  }
   console.log('已取消并清空表单')
 }
 </script>

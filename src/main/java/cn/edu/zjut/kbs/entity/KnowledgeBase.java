@@ -2,36 +2,38 @@ package cn.edu.zjut.kbs.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
+
 import java.time.OffsetDateTime;
 
-@Data
 @Entity
 @Table(name = "knowledge_base")
+@Data
 public class KnowledgeBase {
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer id; // 主键
+    private Integer id;
 
-    @Column(nullable = false, unique = true)
-    private String num; // 业务编号
+    @Column(name = "num", nullable = false, unique = true)
+    private String num; // 知识库编号
 
-    @Column(nullable = false, columnDefinition = "text")
-    private String title; // 标题
+    @Column(name = "title", nullable = false)
+    private String title; // 知识库标题
 
-    @Column(columnDefinition = "text")
+    @Column(name = "keywords", columnDefinition = "TEXT")
     private String keywords; // 关键字
 
-    @Column(length = 50)
-    private String uploader; // 上传人 (关联 account.username)
+    @Column(name = "uploader", length = 50, columnDefinition = "VARCHAR(50) REFERENCES account(username)")
+    private String uploader; // 上传者用户名，关联到account表的username字段
 
-    @Column(name = "uploaded_at", nullable = false, updatable = false)
+    @Column(name = "uploaded_at", nullable = false)
     private OffsetDateTime uploadedAt; // 上传时间
 
     @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt; // 更新时间
 
-    private Integer views = 0; // 浏览量
+    @Column(name = "views")
+    private Integer views = 0; // 浏览次数
 
-    private Integer favorites = 0; // 收藏量
+    @Column(name = "favorites")
+    private Integer favorites = 0; // 收藏次数
 }

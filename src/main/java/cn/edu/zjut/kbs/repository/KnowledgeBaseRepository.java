@@ -11,13 +11,13 @@ import java.util.Optional;
 
 @Repository
 public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, Integer> {
-    
+
     Optional<KnowledgeBase> findByNum(String num);
-    
+
     List<KnowledgeBase> findByTitleContaining(String keyword);
-    
+
     List<KnowledgeBase> findByKeywordsContaining(String keyword);
-    
+
     @Query("SELECT kb FROM KnowledgeBase kb WHERE kb.title LIKE %:keyword% OR kb.keywords LIKE %:keyword%")
     List<KnowledgeBase> searchByKeyword(@Param("keyword") String keyword);
 }

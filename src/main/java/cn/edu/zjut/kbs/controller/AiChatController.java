@@ -14,7 +14,6 @@ import java.util.List;
 
 @RestController
 @RequestMapping("/api")
-// 🔴 修改这一行：将 origins 改为 originPatterns，并显式开启 allowCredentials
 // 这样可以兼容 Cookie/Token 且避免报错
 @CrossOrigin(originPatterns = "*", allowCredentials = "true")
 public class AiChatController {

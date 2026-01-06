@@ -56,14 +56,17 @@
             <el-icon><UploadFilled /></el-icon>
             <span>上传贡献</span>
           </el-menu-item>
-          <el-menu-item index="/app/knowledge-comment">
-            <el-icon><ChatDotRound /></el-icon>
-            <span>知识评论</span>
-          </el-menu-item>
-          <el-menu-item index="/app/review">
+          <!-- TODO: 只有管理员和超管才能看到知识审核菜单 -->
+          <el-menu-item index="/app/audit">
             <el-icon><Stamp /></el-icon>
             <span>知识审核</span>
           </el-menu-item>
+          <!-- TODO: 只有管理员和超管才能看到评论后台菜单 -->
+          <el-menu-item index="/app/">
+            <el-icon><ChatDotRound /></el-icon>
+            <span>评论后台</span>
+          </el-menu-item>
+          <!-- TODO: 只有超管才能看到账号管理菜单 -->
           <el-menu-item index="/app/accounts">
             <el-icon><User /></el-icon>
             <span>账号管理</span>
@@ -98,13 +101,14 @@
             :default-active="$route.path"
             @select="menuDrawerVisible = false"
         >
-          <el-menu-item index="/app/dashboard"><el-icon><Odometer /></el-icon> 仪表盘</el-menu-item>
-          <el-menu-item index="/app/search"><el-icon><Search /></el-icon> 全文检索</el-menu-item>
-          <el-menu-item index="/app/graph"><el-icon><Share /></el-icon> 知识图谱</el-menu-item>
-          <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon> 上传贡献</el-menu-item>
-          <el-menu-item index="/app/knowledge-comment"><el-icon><ChatDotRound /></el-icon> 知识评论</el-menu-item>
-          <el-menu-item index="/app/review"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
-          <el-menu-item index="/app/accounts"><el-icon><User /></el-icon> 账号管理</el-menu-item>
+          <el-menu-item index="/app/dashboard"><el-icon><Odometer /></el-icon>仪表盘</el-menu-item>
+          <el-menu-item index="/app/search"><el-icon><Search /></el-icon>全文检索</el-menu-item>
+          <el-menu-item index="/app/graph"><el-icon><Share /></el-icon>知识图谱</el-menu-item>
+          <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon>上传贡献</el-menu-item>
+          <!-- TODO: 移动端菜单也根据角色显示 -->
+          <el-menu-item index="/app/audit"><el-icon><Stamp /></el-icon>知识审核</el-menu-item>
+          <el-menu-item index="/app/"><el-icon><ChatDotRound /></el-icon>评论后台</el-menu-item>
+          <el-menu-item index="/app/accounts"><el-icon><User /></el-icon>账号管理</el-menu-item>
         </el-menu>
       </div>
     </el-drawer>
@@ -142,9 +146,9 @@ import { ref, onMounted, watch, computed, nextTick } from 'vue'
 import { useUserStore } from '@/store/user'
 import { useRouter } from 'vue-router'
 import {
-  Sunny, Moon, Menu,
+  Sunny, Moon,ChatDotRound,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  SwitchButton, Star, Clock, ChatDotRound
+  Star, Clock
 } from '@element-plus/icons-vue'
 
 import { getWeather, getCity } from '@/api/weather'

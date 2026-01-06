@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -24,9 +25,18 @@ public class SecurityConfig {
                 .requestMatchers("/api/account/**").permitAll()
                 // 放行 H2 控制台
                 .requestMatchers("/h2-console/**").permitAll()
-                // 其他接口也要放行 (开发阶段方便测试)
+                // 放行前端静态资源
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**").permitAll()
+                // 其他接口需要认证（但认证逻辑在业务层实现）
                 .anyRequest().permitAll();
 
         return http.build();
+    }
+    
+    // 配置静态资源不经过Spring Security过滤器
+    @Bean
+    public WebSecurityCustomizer webSecurityCustomizer() {
+        return (web) -> web.ignoring()
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**");
     }
 }

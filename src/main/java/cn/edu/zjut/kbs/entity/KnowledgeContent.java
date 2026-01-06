@@ -3,20 +3,27 @@ package cn.edu.zjut.kbs.entity;
 import jakarta.persistence.*;
 import lombok.Data;
 
-@Data
 @Entity
 @Table(name = "knowledge_content")
+@Data
 public class KnowledgeContent {
-
     @Id
-    @Column(name = "kb_id")
-    private Integer kbId; // 主键且作为外键关联 knowledge_base
+    @Column(name = "kb_id", nullable = false) // 非空约束
+    private Integer kbId; // 知识库ID
 
-    @Column(nullable = false, columnDefinition = "text")
-    private String content; // 实际的正文内容
+    @Column(name = "content", columnDefinition = "TEXT", nullable = false)
+    private String content; // 原始内容
 
-    // 建立一对一关联（可选，方便直接查询元数据）
+    @Column(name = "content_corrected", columnDefinition = "TEXT", nullable = false)
+    private String contentCorrected; // 纠错后内容
+
+    @Column(name = "content_pinyin", columnDefinition = "TEXT")
+    private String contentPinyin; // 内容拼音
+
+    @Column(name = "content_pinyin_short", columnDefinition = "TEXT")
+    private String contentPinyinShort; // 内容首字母拼音
+
     @OneToOne
-    @PrimaryKeyJoinColumn(name = "kb_id", referencedColumnName = "id")
-    private KnowledgeBase metadata;
+    @JoinColumn(name = "kb_id", referencedColumnName = "id", insertable = false, updatable = false)
+    private KnowledgeBase knowledgeBase; // 关联知识库
 }
