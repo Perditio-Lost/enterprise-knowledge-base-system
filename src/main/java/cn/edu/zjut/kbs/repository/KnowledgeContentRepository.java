@@ -6,5 +6,4 @@ import org.springframework.stereotype.Repository;
 
 @Repository
 public interface KnowledgeContentRepository extends JpaRepository<KnowledgeContent, Integer> {
-    // 这里继承 JpaRepository 后，默认支持根据 ID (即 kb_id) 查询正文
 }

@@ -56,10 +56,12 @@
             <el-icon><UploadFilled /></el-icon>
             <span>上传贡献</span>
           </el-menu-item>
-          <el-menu-item index="/app/review">
+          <!-- TODO: 只有管理员和超管才能看到知识审核菜单 -->
+          <el-menu-item index="/app/audit">
             <el-icon><Stamp /></el-icon>
             <span>知识审核</span>
           </el-menu-item>
+          <!-- TODO: 只有超管才能看到账号管理菜单 -->
           <el-menu-item index="/app/accounts">
             <el-icon><User /></el-icon>
             <span>账号管理</span>
@@ -98,7 +100,8 @@
           <el-menu-item index="/app/search"><el-icon><Search /></el-icon> 全文检索</el-menu-item>
           <el-menu-item index="/app/graph"><el-icon><Share /></el-icon> 知识图谱</el-menu-item>
           <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon> 上传贡献</el-menu-item>
-          <el-menu-item index="/app/review"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
+          <!-- TODO: 移动端菜单也根据角色显示 -->
+          <el-menu-item index="/app/audit"><el-icon><Stamp /></el-icon> 知识审核</el-menu-item>
           <el-menu-item index="/app/accounts"><el-icon><User /></el-icon> 账号管理</el-menu-item>
         </el-menu>
       </div>

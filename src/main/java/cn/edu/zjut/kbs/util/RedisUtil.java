@@ -1,20 +1,19 @@
 package cn.edu.zjut.kbs.util;
 
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
-/**
- * Redis 工具类
- */
 @Component
 public class RedisUtil {
     
     @Autowired
     private StringRedisTemplate redisTemplate;
-    
+
     /**
      * 设置键值（带过期时间）
      */
@@ -41,5 +40,12 @@ public class RedisUtil {
      */
     public boolean hasKey(String key) {
         return redisTemplate.hasKey(key);
+    }
+
+    /**
+     * 获取匹配模式的键
+     */
+    public Set<String> getKeys(String pattern) {
+        return redisTemplate.keys(pattern);
     }
 }

@@ -8,6 +8,7 @@ import MainLayout from '@/layout/MainLayout.vue'
 import Dashboard from '@/views/Dashboard.vue'
 import Upload from "@/views/Upload.vue";
 import AiChatTest from "@/views/AiChatTest.vue";
+import Audit from "@/views/Audit.vue";
 
 const router = createRouter({
     history: createWebHistory(),
@@ -24,7 +25,7 @@ const router = createRouter({
                 return token ? '/app' : '/login'
             }
         },
-
+        
         /**
          * 登录页
          */
@@ -32,7 +33,7 @@ const router = createRouter({
             path: '/login',
             component: Account
         },
-
+        
         /**
          * 主系统容器
          */
@@ -49,12 +50,15 @@ const router = createRouter({
                     path: '/app/dashboard',
                     component: Dashboard
                 },
-
+                
                 {
                     path: '/app/upload',
                     component: Upload
                 },
-
+                {
+                    path: '/app/audit',
+                    component: Audit,
+                },
                 {
                     path: '/app/ai-chat',
                     component: AiChatTest
@@ -63,7 +67,7 @@ const router = createRouter({
                 // 后续功能页面全部加在这里
             ]
         },
-
+        
         /**
          * 兜底路由（不存在路径）
          */
@@ -84,17 +88,17 @@ const router = createRouter({
 router.beforeEach((to) => {
     const token = localStorage.getItem('token')
     const isLogin = !!token
-
+    
     // 未登录：只能访问 login
     if (!isLogin && to.path !== '/login') {
         return '/login'
     }
-
+    
     // 已登录：不允许回 login
     if (isLogin && to.path === '/login') {
         return '/app'
     }
-
+    
     return true
 })
 
