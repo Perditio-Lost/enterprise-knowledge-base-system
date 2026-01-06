@@ -7,7 +7,6 @@ import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
-import cn.edu.zjut.kbs.util.HanLPUtil;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.LuceneUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
