@@ -1,6 +1,6 @@
 import request from './request'
 
-export function uploadfileApi(file, title, tags, keywords) {
+export function uploadFile(file, title, tags, keywords) {
   const formData = new FormData()
   formData.append('file', file)
   formData.append('title', title || '')

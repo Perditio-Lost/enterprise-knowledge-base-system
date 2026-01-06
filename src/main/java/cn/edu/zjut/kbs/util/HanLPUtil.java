@@ -2,8 +2,6 @@ package cn.edu.zjut.kbs.util;
 
 import com.hankcs.hanlp.HanLP;
 import com.hankcs.hanlp.dictionary.py.Pinyin;
-import com.hankcs.hanlp.seg.Segment;
-import com.hankcs.hanlp.tokenizer.StandardTokenizer;
 
 import java.util.List;
 import java.util.stream.Collectors;

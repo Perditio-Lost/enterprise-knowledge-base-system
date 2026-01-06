@@ -75,7 +75,7 @@
 import { ref, reactive } from 'vue'
 import { Close, UploadFilled } from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { uploadfileApi } from '@/api/file'
+import { uploadFile } from '@/api/file'
 import { useUserStore } from '@/store/user'
 
 const form = reactive({ title: '', tags: [] as string[], keywords: '' })
@@ -125,7 +125,7 @@ const submitUpload = async () => {
       
       const username = userStore.username;
       console.log('使用用户名:', username);
-      const response = await uploadfileApi(file.raw, form.title, tagsString, form.keywords)
+      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords)
       console.log('API响应:', response);
       
       if (response.code === 200) {
