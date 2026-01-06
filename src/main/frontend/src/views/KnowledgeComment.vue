@@ -19,6 +19,34 @@
           </el-button>
         </template>
       </el-input>
+
+      <!-- 标签筛选 -->
+      <div class="tag-filter" v-if="allTags.length > 0">
+        <div class="tag-filter-header">
+          <span>🏷️ 热门标签：</span>
+          <el-button 
+            v-if="selectedTags.length > 0" 
+            size="small" 
+            text 
+            type="primary"
+            @click="clearTagFilter"
+          >
+            清除筛选
+          </el-button>
+        </div>
+        <div class="tag-list">
+          <el-tag
+            v-for="tag in allTags"
+            :key="tag"
+            :type="selectedTags.includes(tag) ? 'primary' : 'info'"
+            :effect="selectedTags.includes(tag) ? 'dark' : 'plain'"
+            style="margin: 4px; cursor: pointer;"
+            @click="toggleTag(tag)"
+          >
+            {{ tag }}
+          </el-tag>
+        </div>
+      </div>
       
       <div v-if="searchResults.length > 0" class="search-results">
         <h3>搜索结果（{{ searchResults.length }}条）</h3>
@@ -32,7 +60,19 @@
           >
             <h4>{{ kb.title }}</h4>
             <div class="kb-meta">
-              <el-tag size="small" v-if="kb.keywords">{{ kb.keywords }}</el-tag>
+              <!-- 显示 tags 数组 -->
+              <template v-if="kb.tags && kb.tags.length > 0">
+                <el-tag 
+                  v-for="(tag, index) in kb.tags" 
+                  :key="index" 
+                  size="small" 
+                  style="margin-right: 4px"
+                >
+                  {{ tag }}
+                </el-tag>
+              </template>
+              <!-- 如果没有 tags，显示 keywords -->
+              <el-tag size="small" v-else-if="kb.keywords">{{ kb.keywords }}</el-tag>
               <span class="uploader">上传者: {{ kb.uploader }}</span>
               <span class="views">👁 {{ kb.views }}</span>
             </div>
@@ -154,7 +194,7 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   addCommentApi,
@@ -163,7 +203,9 @@ import {
   getKnowledgeWithCommentsApi
 } from '@/api/knowledgeComment'
 import { 
-  searchKnowledgeApi 
+  searchKnowledgeApi,
+  getAllTagsApi,
+  findByTagsApi
 } from '@/api/knowledge'
 
 const searchKeyword = ref('')
@@ -173,6 +215,8 @@ const currentKnowledge = ref(null)
 const submitting = ref(false)
 const editingId = ref(null)
 const editContent = ref('')
+const allTags = ref([]) // 所有标签
+const selectedTags = ref([]) // 选中的标签
 
 const commentForm = reactive({
   username: '',
@@ -309,6 +353,61 @@ const formatRemaining = (seconds) => {
   const s = seconds % 60
   return `${m}:${s.toString().padStart(2, '0')}`
 }
+
+// 加载所有标签
+const loadAllTags = async () => {
+  try {
+    const res = await getAllTagsApi()
+    allTags.value = res.data
+  } catch (error) {
+    console.error('加载标签失败:', error)
+  }
+}
+
+// 切换标签选择
+const toggleTag = async (tag) => {
+  const index = selectedTags.value.indexOf(tag)
+  if (index > -1) {
+    selectedTags.value.splice(index, 1)
+  } else {
+    selectedTags.value.push(tag)
+  }
+  
+  // 如果有选中的标签，执行筛选
+  if (selectedTags.value.length > 0) {
+    await filterByTags()
+  } else {
+    searchResults.value = []
+  }
+}
+
+// 按标签筛选
+const filterByTags = async () => {
+  if (selectedTags.value.length === 0) return
+  
+  searching.value = true
+  try {
+    const tagsStr = selectedTags.value.join(',')
+    const res = await findByTagsApi(tagsStr)
+    searchResults.value = res.data
+    ElMessage.success(`找到 ${res.data.length} 条结果`)
+  } catch (error) {
+    ElMessage.error(error.message || '筛选失败')
+  } finally {
+    searching.value = false
+  }
+}
+
+// 清除标签筛选
+const clearTagFilter = () => {
+  selectedTags.value = []
+  searchResults.value = []
+}
+
+// 页面加载时获取所有标签
+onMounted(() => {
+  loadAllTags()
+})
 </script>
 
 <style scoped>
@@ -336,6 +435,29 @@ const formatRemaining = (seconds) => {
   margin: 0;
   font-size: 20px;
   color: #333;
+}
+
+.tag-filter {
+  margin-top: 16px;
+  padding: 16px;
+  background: #fafafa;
+  border-radius: 8px;
+}
+
+.tag-filter-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 12px;
+  font-size: 14px;
+  color: #666;
+  font-weight: 500;
+}
+
+.tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .search-results {

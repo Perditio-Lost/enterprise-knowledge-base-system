@@ -2,6 +2,8 @@ package cn.edu.zjut.kbs.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
+import io.hypersistence.utils.hibernate.type.array.StringArrayType;
+import org.hibernate.annotations.Type;
 
 import java.time.OffsetDateTime;
 
@@ -19,11 +21,15 @@ public class KnowledgeBase {
     @Column(name = "title", nullable = false)
     private String title; // 知识库标题
 
+    @Type(StringArrayType.class)
+    @Column(name = "tags", columnDefinition = "TEXT[]")
+    private String[] tags; // 标签数组
+
     @Column(name = "keywords", columnDefinition = "TEXT")
     private String keywords; // 关键字
 
-    @Column(name = "uploader", length = 50, columnDefinition = "VARCHAR(50) REFERENCES account(username)")
-    private String uploader; // 上传者用户名，关联到account表的username字段
+    @Column(name = "uploader_id", nullable = false)
+    private Integer uploaderId; // 上传者用户ID，关联到account表的id字段
 
     @Column(name = "uploaded_at", nullable = false)
     private OffsetDateTime uploadedAt; // 上传时间

@@ -9,7 +9,7 @@ import Dashboard from '@/views/Dashboard.vue'
 import Upload from "@/views/Upload.vue";
 import AiChatTest from "@/views/AiChatTest.vue";
 import ReviewManage from "@/views/ReviewManage.vue";
-import KnowledgeComment from "@/views/KnowledgeComment.vue";
+import KnowledgeReview from "@/views/KnowledgeComment.vue";
 import Audit from "@/views/Audit.vue";
 
 const router = createRouter({
@@ -52,7 +52,10 @@ const router = createRouter({
                     path: '/app/dashboard',
                     component: Dashboard
                 },
-
+                {
+                    path: '/app/graph',
+                    component: Upload
+                },
                 {
                     path: '/app/upload',
                     component: Upload
@@ -67,13 +70,13 @@ const router = createRouter({
                 },
                 
                 {
-                    path: '/app/review-manange',
+                    path: '/app/review-manage',
                     component: ReviewManage
                 },
                 
                 {
-                    path: '/app/knowledge-comment',
-                    component: KnowledgeComment
+                    path: '/app/knowledge-review',
+                    component: KnowledgeReview
                 },
 
                 // 后续功能页面全部加在这里

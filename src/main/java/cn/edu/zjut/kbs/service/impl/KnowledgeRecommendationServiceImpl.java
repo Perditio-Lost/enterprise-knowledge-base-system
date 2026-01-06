@@ -1,6 +1,6 @@
 package cn.edu.zjut.kbs.service.impl;
 
-import cn.edu.zjut.kbs.dto.KnowledgeRecommendationResponse;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeRecommendationResponse;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.VectorSectionRepository;
@@ -28,6 +28,9 @@ public class KnowledgeRecommendationServiceImpl implements KnowledgeRecommendati
     @Autowired
     private KnowledgeBaseRepository knowledgeBaseRepository;
 
+    @Autowired
+    private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
+
     @Override
     public List<KnowledgeRecommendationResponse> recommendKnowledge(Integer kbId, Integer topK) {
         log.info("====> [知识点推荐] 开始为 KB_ID: {} 推荐相关知识点，推荐数量: {}", kbId, topK);
@@ -43,7 +46,7 @@ public class KnowledgeRecommendationServiceImpl implements KnowledgeRecommendati
             
             // 2. 基于向量相似度查询相似知识库
             List<Object[]> similarKbs = vectorSectionRepository.findSimilarKnowledgeBases(
-                    kbId.longValue(), topK);
+                    kbId, topK);  // kbId 已经是 Integer类型
             
             log.info("----> [知识点推荐] 查询到 {} 个相似知识点", similarKbs.size());
             
@@ -52,7 +55,7 @@ public class KnowledgeRecommendationServiceImpl implements KnowledgeRecommendati
                 try {
                     // row[0] = kb_id (BigInteger), row[1] = similarity (Double)
                     Integer recommendKbId = ((Number) row[0]).intValue();
-                    Double similarity = ((Number) row[1]).doubleValue();
+                    double similarity = ((Number) row[1]).doubleValue();
                     
                     // 查询知识库详细信息
                     KnowledgeBase kb = knowledgeBaseRepository.findById(recommendKbId).orElse(null);
@@ -67,7 +70,9 @@ public class KnowledgeRecommendationServiceImpl implements KnowledgeRecommendati
                                 kb.getTitle(),
                                 kb.getKeywords(),
                                 roundedSimilarity,
-                                kb.getUploader(),
+                                accountRepository.findById(kb.getUploaderId())
+                                        .map(cn.edu.zjut.kbs.entity.Account::getUsername)
+                                        .orElse(null),
                                 kb.getViews(),
                                 kb.getFavorites()
                         );
@@ -76,14 +81,14 @@ public class KnowledgeRecommendationServiceImpl implements KnowledgeRecommendati
                         log.debug("----> 推荐: {} (相似度: {})", kb.getTitle(), roundedSimilarity);
                     }
                 } catch (Exception e) {
-                    log.error("❌ [知识点推荐] 处理推荐结果时出错: ", e);
+                    log.error("[知识点推荐] 处理推荐结果时出错: ", e);
                 }
             }
             
             log.info("====> [知识点推荐] 推荐完成，共返回 {} 个相关知识点", recommendations.size());
             
         } catch (Exception e) {
-            log.error("❌ [知识点推荐] 发生系统级错误: ", e);
+            log.error("[知识点推荐] 发生系统级错误: ", e);
         }
         
         return recommendations;

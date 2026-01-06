@@ -1,7 +1,7 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.dto.*;
+import cn.edu.zjut.kbs.dto.account.*;
 import cn.edu.zjut.kbs.entity.Account;
 import cn.edu.zjut.kbs.service.AccountService;
 import org.slf4j.Logger;

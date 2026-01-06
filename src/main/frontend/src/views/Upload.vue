@@ -131,6 +131,8 @@ const submitUpload = async () => {
       if (response.code === 200) {
         file.percentage = 100
         ElMessage.success(`${file.name} 上传成功`)
+        // 触发 Dashboard 刷新事件
+        window.dispatchEvent(new CustomEvent('dashboard-refresh'))
       } else {
         file.percentage = -1 // 标记为失败
         const errorMsg = response.message || '未知错误'

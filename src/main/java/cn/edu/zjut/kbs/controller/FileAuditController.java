@@ -1,7 +1,7 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.dto.PendingFileRequest;
+import cn.edu.zjut.kbs.dto.file.PendingFileRequest;
 import cn.edu.zjut.kbs.service.FileAuditService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;

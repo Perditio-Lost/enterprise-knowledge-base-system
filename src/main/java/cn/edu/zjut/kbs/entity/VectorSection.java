@@ -2,9 +2,12 @@ package cn.edu.zjut.kbs.entity;
 
 import jakarta.persistence.*;
 import lombok.Data;
-import java.util.Date;
-import java.util.List;
 
+import java.time.Instant;
+
+/**
+ * 知识库向量片段实体
+ */
 @Data
 @Entity
 @Table(name = "vector_sections")
@@ -14,25 +17,24 @@ public class VectorSection {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "kb_id")
-    private Long kbId;
+    /** 知识库 ID */
+    @Column(name = "kb_id", nullable = false)
+    private Integer kbId;
 
-    @Column(name = "content", columnDefinition = "text")
+    /** 文本片段 */
+    @Column(name = "content", columnDefinition = "text", nullable = false)
     private String segment;
 
-    // ============== 修改开始 ==============
+    /** 向量 embedding - 使用 float[] 数组，Hibernate 自动映射为 PostgreSQL vector 类型 */
+    @Lob
+    @Column(name = "vector_data", columnDefinition = "vector(1536)", nullable = false)
+    private float[] embedding;
 
-    // 1. 删除之前的 @JdbcTypeCode(SqlTypes.VECTOR)
-    // 2. 加上我们刚写的转换器 @Convert
-    @Column(name = "vector_data", columnDefinition = "vector(1536)")
-    @Convert(converter = VectorConverter.class)
-    private List<Double> embedding;
-
-    // ============== 修改结束 ==============
-
-    @Column(name = "chunk_index")
+    /** 文本片段索引，用于分片排序 */
+    @Column(name = "chunk_index", nullable = false)
     private Integer chunkIndex;
 
-    @Column(name = "create_time")
-    private Date createTime;
+    /** 创建时间 - 使用 Instant 类型匹配 PostgreSQL TIMESTAMPTZ */
+    @Column(name = "create_time", nullable = false)
+    private Instant createTime;
 }

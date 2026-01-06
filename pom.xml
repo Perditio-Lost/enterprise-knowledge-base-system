@@ -198,6 +198,13 @@
             <artifactId>hanlp</artifactId>
             <version>portable-1.8.5</version>
         </dependency>
+
+        <!-- Hypersistence Utils for PostgreSQL Array Type -->
+        <dependency>
+            <groupId>io.hypersistence</groupId>
+            <artifactId>hypersistence-utils-hibernate-60</artifactId>
+            <version>3.7.0</version>
+        </dependency>
         
         <!-- HTTP Client for Web Search -->
         <dependency>

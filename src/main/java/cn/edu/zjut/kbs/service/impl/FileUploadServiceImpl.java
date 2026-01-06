@@ -47,7 +47,7 @@ public class FileUploadServiceImpl implements FileUploadService {
             jsonBuilder.append("\"num\":\"KB").append(uniqueId).append("\",");
             jsonBuilder.append("\"title\":\"").append(escapeJson(title != null && !title.trim().isEmpty() ? title : file.getOriginalFilename())).append("\",");
             jsonBuilder.append("\"keywords\":\"").append(escapeJson(keywords != null ? keywords : "")).append("\",");
-            jsonBuilder.append("\"uploader\":\"").append(escapeJson(username)).append("\",");
+            jsonBuilder.append("\"uploader\":\"").append(escapeJson(username)).append("\",");  // 仍然存储username以便在审核时查找用户ID
             String currentTime = OffsetDateTime.now().format(DateTimeFormatter.ISO_OFFSET_DATE_TIME);
             jsonBuilder.append("\"uploaded_at\":\"").append(escapeJson(currentTime)).append("\",");
             jsonBuilder.append("\"updated_at\":\"").append(escapeJson(currentTime)).append("\",");

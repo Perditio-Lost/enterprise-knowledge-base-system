@@ -27,7 +27,7 @@ public class Review {
     private String context; // 评价内容
     
     @Column(name = "kb_id", nullable = false)
-    private Integer kbId; // 关联知识库ID
+    private Integer kbId; // 关联知识库 ID
     
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt; // 创建时间

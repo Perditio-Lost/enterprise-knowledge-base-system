@@ -1,8 +1,8 @@
 package cn.edu.zjut.kbs.service.impl;
 
-import cn.edu.zjut.kbs.dto.ChatRequest;
-import cn.edu.zjut.kbs.dto.ChatResponse;
-import cn.edu.zjut.kbs.dto.KnowledgeSourceResponse;
+import cn.edu.zjut.kbs.dto.aichat.ChatRequest;
+import cn.edu.zjut.kbs.dto.aichat.ChatResponse;
+import cn.edu.zjut.kbs.dto.aichat.KnowledgeSourceResponse;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.entity.VectorSection;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
@@ -32,8 +32,14 @@ public class AiChatServiceImpl implements AiChatService {
     @Autowired
     private KnowledgeBaseRepository kbRepository;
 
-    @Value("${zhipuai.model.api-key}") // 必须与 properties 中的左边完全一致
+    @Autowired
+    private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
+
+    @Value("${ai.api-key}")
     private String apiKey;
+
+    @Value("${ai.api-url}")
+    private String apiUrl;
 
     private final OkHttpClient httpClient;
     private final ObjectMapper objectMapper;
@@ -68,9 +74,16 @@ public class AiChatServiceImpl implements AiChatService {
 
             for (VectorSection sec : sections) {
                 // 通过 kbId 关联主表获取标题和上传人
-                KnowledgeBase meta = kbRepository.findById(sec.getKbId().intValue()).orElse(null);
+                KnowledgeBase meta = kbRepository.findById(sec.getKbId()).orElse(null);  // kbId 已经是 Integer
                 String title = (meta != null) ? meta.getTitle() : "未知文档";
-                String uploader = (meta != null) ? meta.getUploader() : "系统";
+                
+                // 根据 uploaderId 查找用户名
+                String uploader = "系统";
+                if (meta != null && meta.getUploaderId() != null) {
+                    uploader = accountRepository.findById(meta.getUploaderId())
+                            .map(cn.edu.zjut.kbs.entity.Account::getUsername)
+                            .orElse("系统");
+                }
 
                 contextBuilder.append("【文档标题】: ").append(title)
                         .append("\n【知识片段】: ").append(sec.getSegment()).append("\n\n");
@@ -120,7 +133,6 @@ public class AiChatServiceImpl implements AiChatService {
             }
 
             // 发送 HTTP 请求
-            String apiUrl = "https://open.bigmodel.cn/api/paas/v4/chat/completions";
             RequestBody body = RequestBody.create(
                 requestBody.toString(),
                 MediaType.parse("application/json; charset=utf-8")
@@ -135,27 +147,30 @@ public class AiChatServiceImpl implements AiChatService {
 
             try (Response httpResponse = httpClient.newCall(httpRequest).execute()) {
                 if (!httpResponse.isSuccessful()) {
-                    log.error("❌ [AI问答] API 调用失败: HTTP {}", httpResponse.code());
+                    log.error("[AI问答] API 调用失败: HTTP {}", httpResponse.code());
                     return new ChatResponse("抱歉，智能助手暂时开小差了，请稍后再试。", null);
                 }
-                
-                String responseBody = httpResponse.body().string();
+
+                String responseBody = null;
+                if (httpResponse.body() != null) {
+                    responseBody = httpResponse.body().string();
+                }
                 JsonNode responseJson = objectMapper.readTree(responseBody);
                 
                 // 解析响应
                 JsonNode choices = responseJson.path("choices");
-                if (choices.isArray() && choices.size() > 0) {
+                if (choices.isArray() && !choices.isEmpty()) {
                     String aiAnswer = choices.get(0).path("message").path("content").asText();
                     log.info("----> [4/5] 问答成功结束。回答字数: {}", aiAnswer.length());
                     return new ChatResponse(aiAnswer, sources);
                 } else {
-                    log.error("❌ [AI问答] 响应格式错误");
+                    log.error("[AI问答] 响应格式错误");
                     return new ChatResponse("抱歉，智能助手暂时开小差了，请稍后再试。", null);
                 }
             }
 
         } catch (Exception e) {
-            log.error("❌ [AI问答] 发生系统级错误", e);
+            log.error("[AI问答] 发生系统级错误", e);
             return new ChatResponse("系统错误，请联系管理员查看日志", null);
         }
     }

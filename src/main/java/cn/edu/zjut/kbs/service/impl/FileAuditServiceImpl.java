@@ -1,17 +1,19 @@
 package cn.edu.zjut.kbs.service.impl;
 
-import cn.edu.zjut.kbs.dto.PendingFileRequest;
+import cn.edu.zjut.kbs.dto.file.PendingFileRequest;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.entity.KnowledgeContent;
 import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
+import cn.edu.zjut.kbs.service.VectorStorageService;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.LuceneUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +25,8 @@ import java.util.List;
 import java.util.Set;
 
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 
@@ -44,6 +48,9 @@ public class FileAuditServiceImpl implements FileAuditService {
     
     @Autowired
     private LuceneUtil luceneUtil;
+    
+    @Autowired
+    private VectorStorageService vectorStorageService;
     
     @Autowired
     private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
@@ -85,8 +92,15 @@ public class FileAuditServiceImpl implements FileAuditService {
         String num = unescapeJsonString(extractFieldFromJson(content, "num"));
         String title = unescapeJsonString(extractFieldFromJson(content, "title"));
         String keywords = unescapeJsonString(extractFieldFromJson(content, "keywords"));
-        String uploader = unescapeJsonString(extractFieldFromJson(content, "uploader"));
+        String tagsStr = extractFieldFromJson(content, "tags"); // 提取 tags 字段
+        String uploaderUsername = unescapeJsonString(extractFieldFromJson(content, "uploader"));
         String uploadedAtStr = unescapeJsonString(extractFieldFromJson(content, "uploaded_at"));
+
+        // 根据 username 查找用户 ID
+        cn.edu.zjut.kbs.entity.Account account = accountRepository.findByUsername(uploaderUsername)
+                .orElseThrow(() -> new RuntimeException("未找到用户: " + uploaderUsername));
+        Integer uploaderId = account.getId();
+        log.info("查找到上传者: username={}, userId={}", uploaderUsername, uploaderId);
 
         String originalContent = unescapeJsonString(extractFieldFromJson(content, "content"));
         String correctedContent = unescapeJsonString(extractFieldFromJson(content, "content_corrected"));
@@ -95,12 +109,26 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         OffsetDateTime uploadedAt = OffsetDateTime.parse(uploadedAtStr);
 
+        // 解析 tags 字符串为数组（去除转义符并按逗号分割）
+        String[] tagsArray = null;
+        if (tagsStr != null && !tagsStr.isEmpty()) {
+            // 去除 JSON 转义符
+            String unescapedTags = unescapeJsonString(tagsStr);
+            // 按逗号分割并去除空白
+            tagsArray = java.util.Arrays.stream(unescapedTags.split(","))
+                    .map(String::trim)
+                    .filter(tag -> !tag.isEmpty())
+                    .toArray(String[]::new);
+            log.info("解析 tags 数组: {}", java.util.Arrays.toString(tagsArray));
+        }
+
         // 5. 保存 KnowledgeBase
         KnowledgeBase knowledgeBase = new KnowledgeBase();
         knowledgeBase.setNum(num);
         knowledgeBase.setTitle(title);
         knowledgeBase.setKeywords(keywords);
-        knowledgeBase.setUploader(uploader);
+        knowledgeBase.setTags(tagsArray); // 设置 tags 数组
+        knowledgeBase.setUploaderId(uploaderId);
         knowledgeBase.setUploadedAt(uploadedAt);
         knowledgeBase.setUpdatedAt(uploadedAt);
 
@@ -136,8 +164,20 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
 
-        // 8. 清理 Redis
-        redisUtil.delete(redisKey);
+        // 8. 异步向量化存储到 vector_sections（不阻塞审核流程）
+        log.info("开始异步向量化处理，知识库ID={}", savedKnowledgeBase.getId());
+        asyncVectorizeDocument(savedKnowledgeBase.getId().longValue(), correctedContent);
+        log.info("向量化任务已提交，将在后台处理，知识库ID={}", savedKnowledgeBase.getId());
+
+        // 9. 注册事务后置处理：只在事务成功提交后才删除 Redis
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                // 事务成功提交后才执行 Redis 删除
+                redisUtil.delete(redisKey);
+                log.info("Redis 缓存已清理，文件ID: {}", fileId);
+            }
+        });
 
         log.info(
                 "文件审核通过完成，fileId={}, kbId={}",
@@ -415,5 +455,22 @@ public class FileAuditServiceImpl implements FileAuditService {
         }
         
         return sb.toString();
+    }
+    
+    /**
+     * 异步向量化处理
+     * 使用 @Async 注解在后台线程池中执行，不阻塞审核响应
+     */
+    @Async("asyncExecutor")
+    public void asyncVectorizeDocument(Long kbId, String content) {
+        try {
+            log.info("[异步向量化] 开始处理，知识库ID={}, 线程: {}", kbId, Thread.currentThread().getName());
+            vectorStorageService.handleFileUpload(kbId, content);
+            log.info("[异步向量化] 处理完成，知识库ID={}", kbId);
+        } catch (Exception e) {
+            log.error("[异步向量化] 处理失败，知识库ID={}，错误: {}", kbId, e.getMessage(), e);
+            // 向量化失败不影响主流程，只记录日志
+            // 后续可以通过定时任务或手动重试机制重新处理
+        }
     }
 }

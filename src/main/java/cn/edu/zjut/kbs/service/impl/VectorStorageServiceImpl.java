@@ -47,7 +47,26 @@ public class VectorStorageServiceImpl implements VectorStorageService {
             String vectorStr = queryVector.toString();
 
             // 3. 调用 Repository 中的 nativeQuery 进行余弦距离检索
-            List<VectorSection> results = vectorSectionRepository.findNearest(vectorStr, topK);
+            // 注意：返回的是 Object[] 数组，需要手动映射为 VectorSection 实体
+            List<Object[]> rawResults = vectorSectionRepository.findNearestRaw(vectorStr, topK);
+
+            // 4. 手动构建 VectorSection 对象，不包含 embedding 字段
+            List<VectorSection> results = new ArrayList<>();
+            for (Object[] row : rawResults) {
+                VectorSection section = new VectorSection();
+                section.setId(((Number) row[0]).longValue());           // id
+                section.setKbId(((Number) row[1]).intValue());          // kb_id
+                section.setSegment((String) row[2]);                     // content
+                section.setChunkIndex(((Number) row[3]).intValue());    // chunk_index
+                // create_time: 将 java.sql.Timestamp 转为 Instant
+                if (row[4] instanceof java.sql.Timestamp) {
+                    section.setCreateTime(((java.sql.Timestamp) row[4]).toInstant());
+                } else if (row[4] instanceof java.util.Date) {
+                    section.setCreateTime(((java.util.Date) row[4]).toInstant());
+                }
+                // 不设置 embedding 字段，避免类型问题
+                results.add(section);
+            }
 
             log.info("----> [语义检索] 检索完成，共命中 {} 条相关知识片段", results.size());
             return results;
@@ -60,41 +79,76 @@ public class VectorStorageServiceImpl implements VectorStorageService {
     /**
      * 知识库文档入库逻辑
      * 逻辑：长文本 -> 自动分片 -> 批量向量化 -> 存入 PostgreSQL
+     * 注意：此方法不加@Transactional，由调用方控制事务
+     * 如果任何片段向量化失败，将抛出异常导致整个事务回滚
      */
     @Override
-    @Transactional(rollbackFor = Exception.class)
     public void handleFileUpload(Long kbId, String fullText) {
         log.info("====> [文档入库] 开始处理 KB_ID: {} 的文档内容", kbId);
+
+        // 将 Long 类型的 kbId 转换为 Integer 以匹配数据库 SERIAL 类型
+        Integer kbIdInt = kbId.intValue();
+        log.debug("[文档入库] KB_ID 类型转换: Long {} -> Integer {}", kbId, kbIdInt);
 
         // 1. 文本切分：每 500 字切一个片，重叠 50 字以保持语境连续（简单版可不重叠）
         List<String> chunks = splitText(fullText, 500);
         log.info("----> [文档入库] 文本切分完成，共计 {} 个片段", chunks.size());
 
         int successCount = 0;
+        List<String> failedChunks = new ArrayList<>();
+        
         for (int i = 0; i < chunks.size(); i++) {
             try {
                 String content = chunks.get(i);
 
                 // 2. 调用阿里云 Embedding 接口获取 1536 维向量
                 List<Double> vector = embeddingUtil.getEmbedding(content);
+                
+                // 详细日志：检查向量数据
+                if (vector == null) {
+                    log.error("[文档入库] 片段 [{}] 向量为 null", i);
+                    throw new RuntimeException("Embedding 返回 null，片段索引: " + i);
+                }
+                log.debug("[文档入库] 片段 [{}] 向量维度: {}, 内容长度: {}", i, vector.size(), content.length());
+
+                // 将 List<Double> 转换为 float[] 数组
+                float[] vectorArray = new float[vector.size()];
+                for (int j = 0; j < vector.size(); j++) {
+                    vectorArray[j] = vector.get(j).floatValue();
+                }
 
                 // 3. 构建实体并保存到数据库
                 VectorSection section = new VectorSection();
-                section.setKbId(kbId);
+                section.setKbId(kbIdInt);
                 section.setSegment(content);
-                section.setEmbedding(vector); // 这里由 VectorConverter 自动处理 Java List -> DB Vector
+                section.setEmbedding(vectorArray);  // 使用 float[]
                 section.setChunkIndex(i);
-                section.setCreateTime(new Date());
+                section.setCreateTime(java.time.Instant.now());  // 使用 Instant
 
-                vectorSectionRepository.save(section);
-                successCount++;
+                try {
+                    vectorSectionRepository.save(section);
+                    successCount++;
+                } catch (Exception saveEx) {
+                    log.error("[文档入库] 数据库保存失败 - 片段索引: {}, 向量维度: {}, 内容长度: {}, 详细错误: {}", 
+                            i, vector.size(), content.length(), saveEx.getMessage(), saveEx);
+                    throw saveEx;
+                }
 
                 if (successCount % 10 == 0) {
                     log.info("----> [文档入库] 已处理 {}/{} 个片段...", successCount, chunks.size());
                 }
             } catch (Exception e) {
                 log.error("❌ [文档入库] 片段 [{}] 向量化失败: {}", i, e.getMessage());
+                failedChunks.add("片段" + i);
+                // 不再吞掉异常，而是抛出以触发事务回滚
+                throw new RuntimeException("向量化处理失败，片段索引: " + i + ", 错误: " + e.getMessage(), e);
             }
+        }
+
+        // 如果有失败的片段，抛出异常
+        if (!failedChunks.isEmpty()) {
+            String failedInfo = String.join(", ", failedChunks);
+            throw new RuntimeException("向量化部分失败: " + failedInfo);
         }
 
         log.info("====> [文档入库] 处理结束，KB_ID: {}，成功入库: {}/{}", kbId, successCount, chunks.size());

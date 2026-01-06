@@ -1,6 +1,6 @@
 package cn.edu.zjut.kbs.service;
 
-import cn.edu.zjut.kbs.dto.PendingFileRequest;
+import cn.edu.zjut.kbs.dto.file.PendingFileRequest;
 
 import java.io.IOException;
 import java.util.List;

@@ -19,7 +19,7 @@ import java.util.List;
 @Component
 public class EmbeddingUtil {
 
-    @Value("${ai.api-key}")
+    @Value("${embedding.api-key}")
     private String apiKey;
 
     public List<Double> getEmbedding(String text) {

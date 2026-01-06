@@ -1,10 +1,10 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.dto.ChatRequest;
-import cn.edu.zjut.kbs.dto.ChatResponse;
-import cn.edu.zjut.kbs.dto.KnowledgeRecommendationRequest;
-import cn.edu.zjut.kbs.dto.KnowledgeRecommendationResponse;
+import cn.edu.zjut.kbs.dto.aichat.ChatRequest;
+import cn.edu.zjut.kbs.dto.aichat.ChatResponse;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeRecommendationRequest;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeRecommendationResponse;
 import cn.edu.zjut.kbs.service.AiChatService;
 import cn.edu.zjut.kbs.service.KnowledgeRecommendationService;
 import org.springframework.beans.factory.annotation.Autowired;

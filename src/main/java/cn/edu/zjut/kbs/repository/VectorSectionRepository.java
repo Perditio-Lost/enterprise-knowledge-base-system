@@ -15,16 +15,18 @@ public interface VectorSectionRepository extends JpaRepository<VectorSection, Lo
      * 核心：向量相似度搜索
      * <=> 是 pgvector 提供的余弦距离计算符
      * CAST(:queryVector AS vector) 将传入的字符串转换为数据库向量类型
+     * 注意：不查询 vector_data 字段，避免 Hibernate 映射错误
      */
-    @Query(value = "SELECT * FROM vector_sections " +
+    @Query(value = "SELECT id, kb_id, content, chunk_index, create_time " +
+            "FROM vector_sections " +
             "ORDER BY vector_data <=> CAST(:queryVector AS vector) " +
             "LIMIT :topK", nativeQuery = true)
-    List<VectorSection> findNearest(@Param("queryVector") String queryVector, @Param("topK") int topK);
+    List<Object[]> findNearestRaw(@Param("queryVector") String queryVector, @Param("topK") int topK);
 
     /**
      * 查询指定知识库的所有向量片段
      */
-    List<VectorSection> findByKbId(Long kbId);
+    List<VectorSection> findByKbId(Integer kbId);
 
     /**
      * 根据知识库ID推荐相似知识点
@@ -39,5 +41,5 @@ public interface VectorSectionRepository extends JpaRepository<VectorSection, Lo
             "GROUP BY v2.kb_id " +
             "ORDER BY similarity DESC " +
             "LIMIT :topK", nativeQuery = true)
-    List<Object[]> findSimilarKnowledgeBases(@Param("kbId") Long kbId, @Param("topK") int topK);
+    List<Object[]> findSimilarKnowledgeBases(@Param("kbId") Integer kbId, @Param("topK") int topK);
 }
