@@ -13,6 +13,7 @@ import org.apache.lucene.store.FSDirectory;
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
@@ -24,10 +25,10 @@ import java.util.List;
 public class LuceneUtil {
     
     // 索引存储路径
-    private static final String INDEX_PATH = "lucene_index";
+    private static final Path INDEX_PATH = Paths.get(System.getProperty("user.dir"), "data", "lucene", "index");
     
     // Analyzer实例
-    private Analyzer analyzer = new SmartChineseAnalyzer();
+    private final Analyzer analyzer = new SmartChineseAnalyzer();
     
     // IndexWriter实例
     private IndexWriter indexWriter;
@@ -36,7 +37,7 @@ public class LuceneUtil {
      * 初始化索引写入器
      */
     public void initIndexWriter() throws IOException {
-        Directory directory = FSDirectory.open(Paths.get(INDEX_PATH));
+        Directory directory = FSDirectory.open(INDEX_PATH);
         IndexWriterConfig config = new IndexWriterConfig(analyzer);
         config.setOpenMode(IndexWriterConfig.OpenMode.CREATE_OR_APPEND);
         this.indexWriter = new IndexWriter(directory, config);
@@ -128,7 +129,7 @@ public class LuceneUtil {
      * @return 搜索结果列表
      */
     public List<SearchResult> searchDocuments(String queryString) throws IOException, ParseException {
-        Directory directory = FSDirectory.open(Paths.get(INDEX_PATH));
+        Directory directory = FSDirectory.open(INDEX_PATH);
         IndexReader indexReader = DirectoryReader.open(directory);
         IndexSearcher indexSearcher = new IndexSearcher(indexReader);
         
@@ -165,7 +166,7 @@ public class LuceneUtil {
      * @return 搜索结果列表
      */
     public List<SearchResult> mixedSearch(String chineseQuery, String pinyinQuery) throws IOException, ParseException {
-        Directory directory = FSDirectory.open(Paths.get(INDEX_PATH));
+        Directory directory = FSDirectory.open(INDEX_PATH);
         IndexReader indexReader = DirectoryReader.open(directory);
         IndexSearcher indexSearcher = new IndexSearcher(indexReader);
         

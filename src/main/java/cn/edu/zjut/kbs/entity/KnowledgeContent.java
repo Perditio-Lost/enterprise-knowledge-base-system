@@ -8,7 +8,7 @@ import lombok.Data;
 @Data
 public class KnowledgeContent {
     @Id
-    private Long id;@Column(name = "kb_id", nullable = false) // 非空约束
+    @Column(name = "kb_id", nullable = false) // 非空约束
     private Integer kbId; // 知识库ID
     
     @Column(name = "content", columnDefinition = "TEXT", nullable = false)

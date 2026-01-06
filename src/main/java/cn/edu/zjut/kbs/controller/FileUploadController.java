@@ -29,7 +29,7 @@ public class FileUploadController {
             @RequestParam(value = "tags", required = false) String tags,
             @RequestParam(value = "keywords", required = false) String keywords) {
         
-        // 从请求头获取JWT令牌并解析用户信息
+        // 从请求头获取 JWT 令牌并解析用户信息
         String token = request.getHeader("Authorization");
         String username = null;
         String role = null;
@@ -43,7 +43,7 @@ public class FileUploadController {
         }
         
         // 检查用户角色权限
-        if (role == null || (!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
+        if ((!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
             log.error("用户角色无效，无法上传文件: {}", role);
             return Result.error("用户角色无效");
         }
@@ -87,7 +87,7 @@ public class FileUploadController {
     
     @GetMapping("/list")
     public Result<String> getFiles(HttpServletRequest request) {
-        // 从请求头获取JWT令牌并解析用户信息
+        // 从请求头获取 JWT 令牌并解析用户信息
         String token = request.getHeader("Authorization");
         String username = null;
         String role = null;
@@ -101,7 +101,7 @@ public class FileUploadController {
         }
         
         // 检查用户角色权限
-        if (role == null || (!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
+        if ((!"user".equals(role) && !"manager".equals(role) && !"root".equals(role))) {
             log.error("用户角色无效，无法获取文件列表: {}", role);
             return Result.error("用户角色无效");
         }
