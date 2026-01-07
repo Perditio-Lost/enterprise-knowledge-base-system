@@ -25,6 +25,21 @@ public class ReviewManageController {
     private ReviewManageService reviewManageService;
     
     /**
+     * 获取所有评论（按时间倒序）
+     */
+    @GetMapping("/all")
+    public Result<List<Review>> getAllReviews() {
+        try {
+            log.info("收到查询所有评论请求");
+            List<Review> reviews = reviewManageService.getAllReviews();
+            return Result.success(reviews);
+        } catch (Exception e) {
+            log.error("查询所有评论失败: {}", e.getMessage(), e);
+            return Result.error(e.getMessage());
+        }
+    }
+    
+    /**
      * 获取某知识库的所有评论（按时间倒序）
      */
     @GetMapping("/list")

@@ -10,6 +10,11 @@ import java.util.List;
 public interface ReviewManageService {
     
     /**
+     * 获取所有评论（按时间倒序）
+     */
+    List<Review> getAllReviews();
+    
+    /**
      * 获取某知识库的所有评论（按时间倒序）
      */
     List<Review> listReviewsByKbId(Integer kbId);

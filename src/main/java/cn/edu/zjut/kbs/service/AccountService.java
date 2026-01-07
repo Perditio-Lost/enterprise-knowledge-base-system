@@ -23,4 +23,5 @@ public interface AccountService {
     Account getAccountByUsername(String username);
     boolean promoteToManager(String username);
     boolean demoteToUser(String username);
+    void updateAccount(Account account);
 }

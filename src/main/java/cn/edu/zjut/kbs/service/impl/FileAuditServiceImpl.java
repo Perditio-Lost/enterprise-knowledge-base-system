@@ -7,7 +7,7 @@ import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
-//import cn.edu.zjut.kbs.service.VectorStorageService;
+import cn.edu.zjut.kbs.service.VectorStorageService;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.LuceneUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
@@ -49,8 +49,8 @@ public class FileAuditServiceImpl implements FileAuditService {
     @Autowired
     private LuceneUtil luceneUtil;
     
-//    @Autowired
-//    private VectorStorageService vectorStorageService;
+    @Autowired
+    private VectorStorageService vectorStorageService;
     
     @Autowired
     private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
@@ -172,8 +172,14 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         // 8. 异步向量化存储到 vector_sections（不阻塞审核流程）
         log.info("开始异步向量化处理，知识库ID={}", savedKnowledgeBase.getId());
-        asyncVectorizeDocument(savedKnowledgeBase.getId().longValue(), correctedContent);
-        log.info("向量化任务已提交，将在后台处理，知识库ID={}", savedKnowledgeBase.getId());
+        try {
+            // 直接调用 VectorStorageService 的方法
+            vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), correctedContent);
+            log.info("向量化存储完成，知识库ID={}", savedKnowledgeBase.getId());
+        } catch (Exception e) {
+            // 向量化失败不影响主流程，只记录日志
+            log.error("向量化存储失败，知识库ID={}，错误: {}", savedKnowledgeBase.getId(), e.getMessage(), e);
+        }
 
         // 9. 注册事务后置处理：只在事务成功提交后才删除 Redis
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
@@ -193,8 +199,6 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         return true;
     }
-
-    
     @Override
     public List<String> getPendingAuditFiles() {
         // 检查当前用户是否有审核权限
@@ -461,24 +465,5 @@ public class FileAuditServiceImpl implements FileAuditService {
         }
         
         return sb.toString();
-    }
-    
-    /**
-     * 异步向量化处理
-     * 使用 @Async 注解在后台线程池中执行，不阻塞审核响应
-     */
-    @Async("asyncExecutor")
-    public void asyncVectorizeDocument(Long kbId, String content) {
-        try {
-            log.info("[异步向量化] 开始处理，知识库ID={}, 线程: {}", kbId, Thread.currentThread().getName());
-//            vectorStorageService.handleFileUpload(kbId, content);
-            log.info("[异步向量化] 处理完成，知识库ID={}", kbId);
-
-
-        } catch (Exception e) {
-            log.error("[异步向量化] 处理失败，知识库ID={}，错误: {}", kbId, e.getMessage(), e);
-            // 向量化失败不影响主流程，只记录日志
-            // 后续可以通过定时任务或手动重试机制重新处理
-        }
     }
 }

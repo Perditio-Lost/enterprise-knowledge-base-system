@@ -3,6 +3,8 @@ package cn.edu.zjut.kbs.controller;
 import cn.edu.zjut.kbs.common.Result;
 import cn.edu.zjut.kbs.dto.account.*;
 import cn.edu.zjut.kbs.entity.Account;
+import cn.edu.zjut.kbs.entity.Profile;
+import cn.edu.zjut.kbs.repository.ProfileRepository;
 import cn.edu.zjut.kbs.service.AccountService;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import jakarta.servlet.http.HttpServletRequest;
@@ -23,6 +25,9 @@ public class AccountController {
     
     @Autowired
     private JwtUtil jwtUtil;
+    
+    @Autowired
+    private ProfileRepository profileRepository;
 
     @PostMapping("/register")
     public Result<Account> register(@RequestBody RegisterRequest req) {
@@ -230,6 +235,123 @@ public class AccountController {
         } catch (Exception e) {
             log.error("验证 Root 权限失败: {}", e.getMessage());
             return false;
+        }
+    }
+    
+    /**
+     * 获取当前登录用户的 Profile 信息
+     */
+    @GetMapping("/profile")
+    public Result<AccountWithProfileDTO> getProfile(HttpServletRequest request) {
+        try {
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return Result.error("未登录");
+            }
+            
+            String token = authHeader.substring(7);
+            if (!jwtUtil.validateToken(token)) {
+                return Result.error("Token 已过期");
+            }
+            
+            Integer userId = jwtUtil.getUserIdFromToken(token);
+            String username = jwtUtil.getUsernameFromToken(token);
+            
+            // 获取 Account 信息
+            Account account = accountService.getAccountByUsername(username);
+            if (account == null) {
+                return Result.error("用户不存在");
+            }
+            
+            // 获取 Profile 信息
+            Profile profile = profileRepository.findById(userId).orElse(null);
+            
+            AccountWithProfileDTO dto = new AccountWithProfileDTO();
+            dto.setId(account.getId());
+            dto.setUsername(account.getUsername());
+            dto.setRole(account.getRole());
+            dto.setCreatedAt(account.getCreatedAt());
+            
+            if (profile != null) {
+                dto.setEmail(profile.getEmail());
+                dto.setAvatarUrl(profile.getAvatarUrl());
+                dto.setFullName(profile.getFullName());
+                dto.setBirthday(profile.getBirthday());
+            }
+            
+            log.info("获取用户Profile成功: username={}", username);
+            return Result.success(dto);
+        } catch (Exception e) {
+            log.error("获取Profile失败: {}", e.getMessage(), e);
+            return Result.error(e.getMessage());
+        }
+    }
+    
+    /**
+     * 更新当前登录用户的 Profile 信息
+     */
+    @PostMapping("/profile/update")
+    public Result<String> updateProfile(@RequestBody AccountWithProfileDTO dto, HttpServletRequest request) {
+        try {
+            String authHeader = request.getHeader("Authorization");
+            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+                return Result.error("未登录");
+            }
+            
+            String token = authHeader.substring(7);
+            if (!jwtUtil.validateToken(token)) {
+                return Result.error("Token 已过期");
+            }
+            
+            Integer userId = jwtUtil.getUserIdFromToken(token);
+            String currentUsername = jwtUtil.getUsernameFromToken(token);
+            
+            // 更新用户名（root不可修改）
+            if (dto.getUsername() != null && !dto.getUsername().equals(currentUsername)) {
+                // 检查是否为 root 用户
+                if ("root".equalsIgnoreCase(currentUsername)) {
+                    return Result.error("Root 用户名不可修改");
+                }
+                
+                // 检查新用户名是否已存在
+                if (accountService.accountExists(dto.getUsername())) {
+                    return Result.error("用户名已存在");
+                }
+                
+                // 更新用户名
+                Account account = accountService.getAccountByUsername(currentUsername);
+                if (account != null) {
+                    account.setUsername(dto.getUsername());
+                    accountService.updateAccount(account);
+                    log.info("用户名更新成功: {} -> {}", currentUsername, dto.getUsername());
+                }
+            }
+            
+            // 获取并更新 Profile
+            Profile profile = profileRepository.findById(userId).orElse(null);
+            if (profile == null) {
+                profile = new Profile();
+                profile.setId(userId);
+            }
+            
+            // 更新字段（注意：email不可修改）
+            if (dto.getAvatarUrl() != null) {
+                profile.setAvatarUrl(dto.getAvatarUrl());
+            }
+            if (dto.getFullName() != null) {
+                profile.setFullName(dto.getFullName());
+            }
+            if (dto.getBirthday() != null) {
+                profile.setBirthday(dto.getBirthday());
+            }
+            
+            profileRepository.save(profile);
+            
+            log.info("更新Profile成功: userId={}", userId);
+            return Result.success("更新成功");
+        } catch (Exception e) {
+            log.error("更新Profile失败: {}", e.getMessage(), e);
+            return Result.error(e.getMessage());
         }
     }
 }

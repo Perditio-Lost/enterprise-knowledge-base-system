@@ -120,6 +120,14 @@ public class ReviewBusinessLogic {
     }
     
     /**
+     * 查询所有评论（按时间倒序）
+     */
+    public List<Review> getAllReviews() {
+        log.info("查询所有评论");
+        return reviewRepository.findAllByOrderByCreatedAtDesc();
+    }
+    
+    /**
      * 查询某知识库的所有评论（按时间倒序）
      */
     public List<Review> listReviewsByKbId(Integer kbId) {

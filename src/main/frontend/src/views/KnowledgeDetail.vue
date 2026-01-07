@@ -122,7 +122,7 @@
                   v-model:visible="showEmojiPicker"
               >
                 <template #reference>
-                  <el-button text :icon="Smile" circle />
+                  <el-button text :icon="MagicStick" circle />
                 </template>
 
                 <div class="emoji-picker">
@@ -251,7 +251,7 @@
 import { ref, computed, onMounted, nextTick } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Star, Edit, Delete, ChatDotRound, Operation } from '@element-plus/icons-vue'
+import { View, Star, Edit, Delete, ChatDotRound, Operation, MagicStick } from '@element-plus/icons-vue'
 import { getKnowledgeDetailApi } from '@/api/knowledge'
 import { getKnowledgeWithCommentsApi, addCommentApi, updateCommentApi, deleteCommentApi } from '@/api/knowledgeComment'
 import { chatApi } from '@/api/aichat'
@@ -375,7 +375,9 @@ const formatTime = (d) => d ? new Date(d).toLocaleString() : ''
 const getCommentAuthorName = (c) => c.fullName || c.username || '匿名'
 const getCommentAuthorInitial = (c) => getCommentAuthorName(c).charAt(0)
 const getCurrentUserInitial = () => (currentFullName.value || currentUsername.value || '?').charAt(0)
-const canEditComment = (c) => c.accountId === currentUserId.value || c.userId === currentUserId.value
+const canEditComment = (c) => c.accountId === currentUserId.value
+const clearCommentForm = () => { commentForm.value.content = '' }
+const sortComments = () => { /* computed 会自动处理 */ }
 
 const loadKnowledgeDetail = async () => {
   const id = route.params.id || route.query.id
@@ -395,25 +397,66 @@ const loadComments = async () => {
 }
 
 const submitComment = async () => {
-  if (!commentForm.value.content.trim()) return
+  if (!commentForm.value.content.trim()) {
+    ElMessage.warning('请输入评论内容')
+    return
+  }
   submittingComment.value = true
   try {
-    await addCommentApi({ kbId: route.params.id, content: commentForm.value.content })
+    const kbId = parseInt(route.params.id || route.query.id)
+    if (!kbId) {
+      ElMessage.error('知识库ID不存在')
+      return
+    }
+    await addCommentApi({ kbId, content: commentForm.value.content })
+    ElMessage.success('评论发送成功')
     commentForm.value.content = ''
-    loadComments()
-  } finally { submittingComment.value = false }
+    await loadComments()
+  } catch (error) {
+    console.error('发送评论失败:', error)
+    ElMessage.error(error.message || '发送评论失败')
+  } finally {
+    submittingComment.value = false
+  }
 }
 
 const startEdit = (c) => { editingCommentId.value = c.id; editingContent.value = c.content || c.context }
-const cancelEdit = () => { editingCommentId.value = null }
+const cancelEdit = () => { editingCommentId.value = null; editingContent.value = '' }
 const submitEdit = async (id) => {
-  await updateCommentApi({ id, context: editingContent.value })
-  cancelEdit(); loadComments()
+  if (!editingContent.value.trim()) {
+    ElMessage.warning('请输入评论内容')
+    return
+  }
+  submittingComment.value = true
+  try {
+    await updateCommentApi({ id, content: editingContent.value })
+    ElMessage.success('修改成功')
+    cancelEdit()
+    await loadComments()
+  } catch (error) {
+    console.error('修改评论失败:', error)
+    ElMessage.error(error.message || '修改失败')
+  } finally {
+    submittingComment.value = false
+  }
 }
 
 const deleteComment = async (id) => {
-  await ElMessageBox.confirm('确定删除吗？')
-  await deleteCommentApi(id); loadComments()
+  try {
+    await ElMessageBox.confirm('确定要删除这条评论吗？', '提示', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'warning'
+    })
+    await deleteCommentApi(id)
+    ElMessage.success('删除成功')
+    await loadComments()
+  } catch (error) {
+    if (error !== 'cancel') {
+      console.error('删除评论失败:', error)
+      ElMessage.error(error.message || '删除失败')
+    }
+  }
 }
 
 const sendChatMessage = async () => {

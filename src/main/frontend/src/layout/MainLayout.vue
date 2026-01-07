@@ -128,7 +128,7 @@
         </div>
 
         <div class="drawer-actions">
-          <el-button class="action-btn" plain :icon="User">个人资料</el-button>
+          <el-button class="action-btn" plain :icon="User" @click="showProfileDialog">个人资料</el-button>
           <el-button class="action-btn" plain :icon="Star">知识收藏</el-button>
           <el-button class="action-btn" plain :icon="Clock">历史记录</el-button>
           <div class="drawer-footer">
@@ -137,6 +137,90 @@
         </div>
       </div>
     </el-drawer>
+
+    <!-- 个人资料对话框 -->
+    <el-dialog
+        v-model="profileDialogVisible"
+        title="个人资料"
+        width="500px"
+        :close-on-click-modal="false"
+    >
+      <el-form :model="profileForm" label-width="80px" v-loading="profileLoading">
+        <el-form-item label="用户名">
+          <el-input v-model="profileForm.username" :disabled="!isEditing || isRootUser">
+            <template #append v-if="isRootUser">
+              <span style="color: var(--text-sub); font-size: 12px;">不可修改</span>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="角色">
+          <el-input v-model="profileForm.role" disabled>
+            <template #append>
+              <span style="color: var(--text-sub); font-size: 12px;">不可修改</span>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="邮箱">
+          <el-input v-model="profileForm.email" disabled>
+            <template #append>
+              <span style="color: var(--text-sub); font-size: 12px;">不可修改</span>
+            </template>
+          </el-input>
+        </el-form-item>
+        <el-form-item label="姓名">
+          <el-input v-model="profileForm.fullName" placeholder="请输入姓名" :disabled="!isEditing" />
+        </el-form-item>
+        <el-form-item label="生日">
+          <el-date-picker
+              v-model="profileForm.birthday"
+              type="date"
+              placeholder="选择日期"
+              style="width: 100%"
+              :disabled="!isEditing"
+          />
+        </el-form-item>
+        <el-form-item label="头像 URL">
+          <el-input v-model="profileForm.avatarUrl" placeholder="请输入头像URL" :disabled="!isEditing" />
+        </el-form-item>
+        <el-form-item label="注册时间">
+          <el-input v-model="profileForm.createdAt" disabled />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="profileDialogVisible = false">取消</el-button>
+          <el-button type="warning" @click="showPasswordDialog" :icon="Lock">修改密码</el-button>
+          <el-button v-if="!isEditing" type="primary" @click="isEditing = true">编辑</el-button>
+          <el-button v-else type="success" @click="saveProfile" :loading="profileLoading">保存</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 修改密码对话框 -->
+    <el-dialog
+        v-model="passwordDialogVisible"
+        title="修改密码"
+        width="450px"
+        :close-on-click-modal="false"
+    >
+      <el-form :model="passwordForm" :rules="passwordRules" ref="passwordFormRef" label-width="100px">
+        <el-form-item label="旧密码" prop="oldPassword">
+          <el-input v-model="passwordForm.oldPassword" type="password" show-password placeholder="请输入旧密码" />
+        </el-form-item>
+        <el-form-item label="新密码" prop="newPassword">
+          <el-input v-model="passwordForm.newPassword" type="password" show-password placeholder="请输入新密码" />
+        </el-form-item>
+        <el-form-item label="确认密码" prop="confirmPassword">
+          <el-input v-model="passwordForm.confirmPassword" type="password" show-password placeholder="请再次输入新密码" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="passwordDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="changePassword" :loading="passwordLoading">确认修改</el-button>
+        </div>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -148,8 +232,10 @@ import { useRouter } from 'vue-router'
 import {
   Sunny, Moon,ChatDotRound,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  Star, Clock
+  Star, Clock, Lock
 } from '@element-plus/icons-vue'
+import { ElMessage } from 'element-plus'
+import request from '@/api/request'
 
 import { getWeather, getCity } from '@/api/weather'
 
@@ -163,6 +249,53 @@ const menuDrawerVisible = ref(false)
 const dateTime = ref('')
 const weather = ref('')
 
+// 个人资料对话框
+const profileDialogVisible = ref(false)
+const profileLoading = ref(false)
+const isEditing = ref(false)
+const profileForm = ref({
+  username: '',
+  role: '',
+  email: '',
+  fullName: '',
+  birthday: null,
+  avatarUrl: '',
+  createdAt: ''
+})
+
+// 修改密码对话框
+const passwordDialogVisible = ref(false)
+const passwordLoading = ref(false)
+const passwordFormRef = ref(null)
+const passwordForm = ref({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: ''
+})
+
+const passwordRules = {
+  oldPassword: [
+    { required: true, message: '请输入旧密码', trigger: 'blur' }
+  ],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, message: '密码长度不能少于6位', trigger: 'blur' }
+  ],
+  confirmPassword: [
+    { required: true, message: '请再次输入密码', trigger: 'blur' },
+    {
+      validator: (rule, value, callback) => {
+        if (value !== passwordForm.value.newPassword) {
+          callback(new Error('两次密码输入不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur'
+    }
+  ]
+}
+
 // 从 store 中获取用户信息
 const username = computed(() => userStore.username)
 
@@ -170,6 +303,133 @@ const role = computed(() => userStore.role)
 const fullName = computed(() => userStore.fullName)
 const userEmail = computed(() => userStore.email)
 const avatarUrl = computed(() => userStore.avatarUrl)
+
+// 计算是否为root用户
+const isRootUser = computed(() => {
+  return role.value === 'root'
+})
+
+// 显示个人资料对话框
+const showProfileDialog = async () => {
+  profileDialogVisible.value = true
+  profileLoading.value = true
+  isEditing.value = false
+  
+  try {
+    const response = await request.get('/account/profile')
+    if (response.code === 200) {
+      const data = response.data
+      profileForm.value = {
+        username: data.username || '',
+        role: data.role || '',
+        email: data.email || '',
+        fullName: data.fullName || '',
+        birthday: data.birthday || null,
+        avatarUrl: data.avatarUrl || '',
+        createdAt: data.createdAt ? new Date(data.createdAt).toLocaleString() : ''
+      }
+    } else {
+      ElMessage.error('获取个人信息失败')
+    }
+  } catch (error) {
+    console.error('获取Profile失败:', error)
+    ElMessage.error('获取个人信息失败')
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+// 保存个人资料
+const saveProfile = async () => {
+  profileLoading.value = true
+  
+  try {
+    const response = await request.post('/account/profile/update', {
+      username: profileForm.value.username,
+      fullName: profileForm.value.fullName,
+      birthday: profileForm.value.birthday,
+      avatarUrl: profileForm.value.avatarUrl
+    })
+    
+    if (response.code === 200) {
+      ElMessage.success('更新成功')
+      isEditing.value = false
+      
+      // 更新store中的用户信息
+      if (profileForm.value.username) {
+        userStore.username = profileForm.value.username
+      }
+      if (profileForm.value.fullName) {
+        userStore.fullName = profileForm.value.fullName
+      }
+      if (profileForm.value.avatarUrl) {
+        userStore.avatarUrl = profileForm.value.avatarUrl
+      }
+      
+      // 如果修改了用户名，需要重新登录
+      if (profileForm.value.username !== username.value) {
+        ElMessage.warning('用户名已修改，请重新登录')
+        setTimeout(() => {
+          handleLogout()
+        }, 2000)
+      }
+    } else {
+      ElMessage.error(response.message || '更新失败')
+    }
+  } catch (error) {
+    console.error('更新Profile失败:', error)
+    ElMessage.error('更新失败')
+  } finally {
+    profileLoading.value = false
+  }
+}
+
+// 显示修改密码对话框
+const showPasswordDialog = () => {
+  passwordDialogVisible.value = true
+  profileDialogVisible.value = false
+  passwordForm.value = {
+    oldPassword: '',
+    newPassword: '',
+    confirmPassword: ''
+  }
+}
+
+// 修改密码
+const changePassword = async () => {
+  if (!passwordFormRef.value) return
+  
+  await passwordFormRef.value.validate(async (valid) => {
+    if (!valid) return
+    
+    passwordLoading.value = true
+    
+    try {
+      const response = await request.post('/account/update-password', {
+        username: username.value,
+        oldPassword: passwordForm.value.oldPassword,
+        newPassword: passwordForm.value.newPassword
+      })
+      
+      if (response.code === 200) {
+        ElMessage.success('密码修改成功，请重新登录')
+        passwordDialogVisible.value = false
+        
+        // 延迟登出
+        setTimeout(() => {
+          handleLogout()
+        }, 1500)
+      } else {
+        ElMessage.error(response.message || '修改失败')
+      }
+    } catch (error) {
+      console.error('修改密码失败:', error)
+      ElMessage.error('修改密码失败')
+    } finally {
+      passwordLoading.value = false
+    }
+  })
+}
 
 // 退出登录
 const handleLogout = () => {

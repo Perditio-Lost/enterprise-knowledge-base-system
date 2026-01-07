@@ -25,6 +25,14 @@ public class ReviewManageServiceImpl implements ReviewManageService {
     private ReviewPermissionChecker permissionChecker;
     
     @Override
+    public List<Review> getAllReviews() {
+        // 验证管理员权限
+        permissionChecker.validateIsAdmin();
+        
+        return reviewBusinessLogic.getAllReviews();
+    }
+    
+    @Override
     public List<Review> listReviewsByKbId(Integer kbId) {
         // 验证管理员权限
         permissionChecker.validateIsAdmin();

@@ -291,4 +291,9 @@ public class AccountServiceImpl implements AccountService {
             return false;
         }
     }
+    
+    @Override
+    public void updateAccount(Account account) {
+        accountRepository.save(account);
+    }
 }

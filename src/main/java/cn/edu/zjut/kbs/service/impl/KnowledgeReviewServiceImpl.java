@@ -4,8 +4,12 @@ import cn.edu.zjut.kbs.dto.knowledge.KnowledgeWithCommentsResponse;
 import cn.edu.zjut.kbs.entity.Review;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.entity.KnowledgeContent;
+import cn.edu.zjut.kbs.entity.Account;
+import cn.edu.zjut.kbs.entity.Profile;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
+import cn.edu.zjut.kbs.repository.AccountRepository;
+import cn.edu.zjut.kbs.repository.ProfileRepository;
 import cn.edu.zjut.kbs.review.ReviewBusinessLogic;
 import cn.edu.zjut.kbs.review.ReviewTimeChecker;
 import cn.edu.zjut.kbs.review.ReviewPermissionChecker;
@@ -41,6 +45,12 @@ public class KnowledgeReviewServiceImpl implements KnowledgeReviewService {
     @Autowired
     private KnowledgeContentRepository knowledgeContentRepository;
     
+    @Autowired
+    private AccountRepository accountRepository;
+    
+    @Autowired
+    private ProfileRepository profileRepository;
+    
     @Override
     public KnowledgeWithCommentsResponse getKnowledgeWithComments(Integer kbId) {
         log.info("获取知识库及评论: kbId={}", kbId);
@@ -58,14 +68,42 @@ public class KnowledgeReviewServiceImpl implements KnowledgeReviewService {
         // 获取当前用户名（用于判断是否可编辑）
         String currentUsername = permissionChecker.getCurrentUsername();
         
-        // 构建评论信息列表（包含可编辑状态）
+        // 获取当前用户ID
+        Integer currentUserId = accountRepository.findByUsername(currentUsername)
+                .map(Account::getId)
+                .orElse(null);
+        
+        // 构建评论信息列表（包含可编辑状态和用户信息）
         List<KnowledgeWithCommentsResponse.CommentInfo> commentInfos = reviews.stream()
                 .map(review -> {
                     // 只有作者本人才能编辑
                     boolean isAuthor = review.getPerson().equals(currentUsername);
                     boolean canEdit = isAuthor && timeChecker.canEdit(review);
                     long remainingSeconds = isAuthor ? timeChecker.getRemainingSeconds(review) : 0;
-                    return KnowledgeWithCommentsResponse.CommentInfo.fromReview(review, canEdit, remainingSeconds);
+                    
+                    // 获取评论作者的完整信息
+                    Integer authorAccountId = null;
+                    String authorFullName = null;
+                    String authorAvatarUrl = null;
+                    
+                    Account authorAccount = accountRepository.findByUsername(review.getPerson()).orElse(null);
+                    if (authorAccount != null) {
+                        authorAccountId = authorAccount.getId();
+                        Profile profile = profileRepository.findById(authorAccount.getId()).orElse(null);
+                        if (profile != null) {
+                            authorFullName = profile.getFullName();
+                            authorAvatarUrl = profile.getAvatarUrl();
+                        }
+                    }
+                    
+                    return KnowledgeWithCommentsResponse.CommentInfo.fromReview(
+                        review, 
+                        authorAccountId,
+                        authorFullName, 
+                        authorAvatarUrl, 
+                        canEdit, 
+                        remainingSeconds
+                    );
                 })
                 .collect(Collectors.toList());
         

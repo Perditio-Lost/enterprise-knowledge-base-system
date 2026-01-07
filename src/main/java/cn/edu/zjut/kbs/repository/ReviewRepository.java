@@ -16,6 +16,9 @@ public interface ReviewRepository extends JpaRepository<Review, Integer> {
     // 检查业务编号是否存在
     boolean existsByNum(String num);
     
+    // 查询所有评论，按时间倒序
+    List<Review> findAllByOrderByCreatedAtDesc();
+    
     // 根据知识库ID查询所有评论，按时间倒序
     List<Review> findByKbIdOrderByCreatedAtDesc(Integer kbId);
     
