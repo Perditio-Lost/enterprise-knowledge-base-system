@@ -145,6 +145,24 @@
         width="500px"
         :close-on-click-modal="false"
     >
+      <!-- 头像上传区域 -->
+      <div class="avatar-upload-section">
+        <div class="avatar-wrapper" @click="triggerAvatarUpload">
+          <el-avatar :size="120" :src="profileForm.avatarUrl" class="profile-avatar" />
+          <div class="avatar-overlay">
+            <el-icon :size="32"><Camera /></el-icon>
+            <span>点击上传</span>
+          </div>
+        </div>
+        <input 
+          ref="avatarInputRef" 
+          type="file" 
+          accept="image/*" 
+          style="display: none" 
+          @change="handleAvatarSelect"
+        />
+      </div>
+      
       <el-form :model="profileForm" label-width="80px" v-loading="profileLoading">
         <el-form-item label="用户名">
           <el-input v-model="profileForm.username" :disabled="!isEditing || isRootUser">
@@ -179,9 +197,6 @@
               :disabled="!isEditing"
           />
         </el-form-item>
-        <el-form-item label="头像 URL">
-          <el-input v-model="profileForm.avatarUrl" placeholder="请输入头像URL" :disabled="!isEditing" />
-        </el-form-item>
         <el-form-item label="注册时间">
           <el-input v-model="profileForm.createdAt" disabled />
         </el-form-item>
@@ -192,6 +207,31 @@
           <el-button type="warning" @click="showPasswordDialog" :icon="Lock">修改密码</el-button>
           <el-button v-if="!isEditing" type="primary" @click="isEditing = true">编辑</el-button>
           <el-button v-else type="success" @click="saveProfile" :loading="profileLoading">保存</el-button>
+        </div>
+      </template>
+    </el-dialog>
+
+    <!-- 头像裁剪对话框 -->
+    <el-dialog
+        v-model="cropperDialogVisible"
+        title="裁剪头像"
+        width="600px"
+        :close-on-click-modal="false"
+        @close="destroyCropper"
+    >
+      <div class="cropper-container">
+        <div class="cropper-wrapper">
+          <img ref="cropperImageRef" :src="tempAvatarUrl" style="max-width: 100%" />
+        </div>
+        <div class="cropper-preview-wrapper">
+          <div class="preview-title">预览</div>
+          <div class="preview-circle" ref="previewRef"></div>
+        </div>
+      </div>
+      <template #footer>
+        <div class="dialog-footer">
+          <el-button @click="cropperDialogVisible = false">取消</el-button>
+          <el-button type="primary" @click="confirmCrop" :loading="uploadingAvatar">确认上传</el-button>
         </div>
       </template>
     </el-dialog>
@@ -360,10 +400,12 @@ import { useRouter } from 'vue-router'
 import {
   Sunny, Moon,ChatDotRound,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  Star, Clock, Lock, View, Document, Files, Tickets
+  Star, Clock, Lock, View, Document, Files, Tickets, Camera
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import request from '@/api/request'
+import Cropper from 'cropperjs'
+import 'cropperjs/dist/cropper.css'
 
 import { getWeather, getCity } from '@/api/weather'
 
@@ -390,6 +432,15 @@ const profileForm = ref({
   avatarUrl: '',
   createdAt: ''
 })
+
+// 头像上传相关
+const avatarInputRef = ref(null)
+const cropperDialogVisible = ref(false)
+const cropperImageRef = ref(null)
+const previewRef = ref(null)
+const tempAvatarUrl = ref('')
+const uploadingAvatar = ref(false)
+let cropperInstance = null
 
 // 修改密码对话框
 const passwordDialogVisible = ref(false)
@@ -573,6 +624,150 @@ const changePassword = async () => {
 const handleLogout = () => {
   userStore.logout()
   router.push('/login')
+}
+
+// 触发头像上传
+const triggerAvatarUpload = () => {
+  if (avatarInputRef.value) {
+    avatarInputRef.value.click()
+  }
+}
+
+// 处理头像选择
+const handleAvatarSelect = (event) => {
+  const file = event.target.files[0]
+  if (!file) return
+  
+  // 验证文件类型
+  if (!file.type.startsWith('image/')) {
+    ElMessage.error('请选择图片文件')
+    return
+  }
+  
+  // 验证文件大小（5MB）
+  if (file.size > 5 * 1024 * 1024) {
+    ElMessage.error('图片大小不能超过 5MB')
+    return
+  }
+  
+  // 读取文件并显示裁剪对话框
+  const reader = new FileReader()
+  reader.onload = (e) => {
+    tempAvatarUrl.value = e.target.result
+    cropperDialogVisible.value = true
+    
+    // 等待 DOM 更新后初始化裁剪器
+    nextTick(() => {
+      initCropper()
+    })
+  }
+  reader.readAsDataURL(file)
+  
+  // 清空 input
+  event.target.value = ''
+}
+
+// 初始化裁剪器
+const initCropper = () => {
+  if (!cropperImageRef.value) return
+  
+  // 销毁旧实例
+  if (cropperInstance) {
+    cropperInstance.destroy()
+  }
+  
+  // 创建新实例
+  cropperInstance = new Cropper(cropperImageRef.value, {
+    aspectRatio: 1, // 1:1 比例
+    viewMode: 1,
+    dragMode: 'move',
+    autoCropArea: 0.8,
+    restore: false,
+    guides: true,
+    center: true,
+    highlight: false,
+    cropBoxMovable: true,
+    cropBoxResizable: true,
+    toggleDragModeOnDblclick: false,
+    preview: previewRef.value, // 预览元素
+  })
+}
+
+// 销毁裁剪器
+const destroyCropper = () => {
+  if (cropperInstance) {
+    cropperInstance.destroy()
+    cropperInstance = null
+  }
+  tempAvatarUrl.value = ''
+}
+
+// 确认裁剪并上传
+const confirmCrop = async () => {
+  if (!cropperInstance) return
+  
+  uploadingAvatar.value = true
+  
+  try {
+    // 获取裁剪后的 canvas
+    const canvas = cropperInstance.getCroppedCanvas({
+      width: 300,
+      height: 300,
+      imageSmoothingQuality: 'high'
+    })
+    
+    // 将 canvas 转为 blob
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        ElMessage.error('图片处理失败')
+        uploadingAvatar.value = false
+        return
+      }
+      
+      // 获取用户 ID
+      const userId = userStore.userId
+      if (!userId) {
+        ElMessage.error('用户信息获取失败')
+        uploadingAvatar.value = false
+        return
+      }
+      
+      // 创建 FormData
+      const formData = new FormData()
+      formData.append('file', blob, `avatar-${userId}.png`)
+      formData.append('path', 'avatar') // OSS 存储路径
+      
+      // 上传到 OSS
+      const response = await fetch('/api/oss/upload', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${userStore.token}`
+        },
+        body: formData
+      })
+      
+      const result = await response.json()
+      
+      if (result.code === 200 && result.data) {
+        // 更新头像 URL
+        profileForm.value.avatarUrl = result.data
+        userStore.avatarUrl = result.data
+        
+        // 保存到后端
+        await saveProfile()
+        
+        ElMessage.success('头像上传成功')
+        cropperDialogVisible.value = false
+      } else {
+        ElMessage.error(result.message || '上传失败')
+      }
+    }, 'image/png')
+  } catch (error) {
+    console.error('上传头像失败:', error)
+    ElMessage.error('上传失败，请重试')
+  } finally {
+    uploadingAvatar.value = false
+  }
 }
 
 // 显示收藏列表对话框
@@ -1421,6 +1616,121 @@ body {
   
   .result-title {
     max-width: 100%;
+  }
+}
+
+/* ========================
+   8. 头像上传样式
+======================== */
+.avatar-upload-section {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 20px 0;
+  margin-bottom: 20px;
+}
+
+.avatar-wrapper {
+  position: relative;
+  cursor: pointer;
+  border-radius: 50%;
+  overflow: hidden;
+  transition: all 0.3s ease;
+}
+
+.avatar-wrapper:hover {
+  transform: scale(1.05);
+}
+
+.avatar-wrapper:hover .avatar-overlay {
+  opacity: 1;
+}
+
+.profile-avatar {
+  border: 4px solid var(--glass-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+}
+
+.avatar-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(0, 0, 0, 0.6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: white;
+  opacity: 0;
+  transition: opacity 0.3s ease;
+  gap: 8px;
+}
+
+.avatar-overlay span {
+  font-size: 14px;
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+/* ========================
+   9. 裁剪器样式
+======================== */
+.cropper-container {
+  display: flex;
+  gap: 20px;
+  align-items: flex-start;
+}
+
+.cropper-wrapper {
+  flex: 1;
+  max-height: 400px;
+  overflow: hidden;
+  background: #f5f5f5;
+  border-radius: 8px;
+}
+
+.cropper-preview-wrapper {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+.preview-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+.preview-circle {
+  width: 150px;
+  height: 150px;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 3px solid var(--glass-border);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+  background: #fff;
+}
+
+:deep(html.dark) .preview-circle {
+  background: #1f2937;
+}
+
+@media (max-width: 768px) {
+  .cropper-container {
+    flex-direction: column;
+  }
+  
+  .cropper-wrapper {
+    width: 100%;
+  }
+  
+  .cropper-preview-wrapper {
+    width: 100%;
+    align-items: center;
   }
 }
 </style>
