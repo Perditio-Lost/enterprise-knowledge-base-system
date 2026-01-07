@@ -124,7 +124,7 @@ const submitUpload = async () => {
   // 将标签数组转换为字符串
   const tagsString = form.tags.join(',')
   
-  // 遍历文件列表，逐个上传
+  // 遍历文件列表，逐个上传（所有文件使用相同的title/tags/keywords）
   for (const file of fileList.value) {
     console.log('正在处理文件:', file.name);
     try {
@@ -133,7 +133,10 @@ const submitUpload = async () => {
       
       const username = userStore.username;
       console.log('使用用户名:', username);
-      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords)
+      
+      // 所有文件使用相同的标题、标签和关键字
+      // 后端审核时会根据相同的title将多个文件关联到同一个知识库
+      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords);
       console.log('API响应:', response);
       
       if (response.code === 200) {

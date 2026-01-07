@@ -195,35 +195,69 @@ public class FileAuditServiceImpl implements FileAuditService {
             // OSS上传失败不影响主流程，继续执行
         }
 
-        // 6. 保存 KnowledgeBase
-        KnowledgeBase knowledgeBase = new KnowledgeBase();
-        knowledgeBase.setNum(num);
-        knowledgeBase.setTitle(title);
-        knowledgeBase.setKeywords(keywords);
-        knowledgeBase.setTags(tagsArray); // 设置 tags 数组
-        knowledgeBase.setUploaderId(uploaderId);
-        knowledgeBase.setUploadedAt(uploadedAt);
-        knowledgeBase.setUpdatedAt(uploadedAt);
+        // 6. 检查是否已存在相同标题的KnowledgeBase，如果有则追加文件
+        KnowledgeBase knowledgeBase = knowledgeBaseRepository.findByTitle(title).orElse(null);
+        boolean isNewKnowledge = (knowledgeBase == null);
+        
+        if (isNewKnowledge) {
+            // 创建新的KnowledgeBase
+            knowledgeBase = new KnowledgeBase();
+            knowledgeBase.setNum(num);
+            knowledgeBase.setTitle(title);
+            knowledgeBase.setKeywords(keywords);
+            knowledgeBase.setTags(tagsArray); // 设置 tags 数组
+            knowledgeBase.setUploaderId(uploaderId);
+            knowledgeBase.setUploadedAt(uploadedAt);
+            knowledgeBase.setUpdatedAt(uploadedAt);
+            log.info("创建新的知识库: title={}, num={}", title, num);
+        } else {
+            // 更新已存在的KnowledgeBase
+            knowledgeBase.setUpdatedAt(uploadedAt);
+            log.info("找到已存在的知识库: id={}, title={}, 将追加文件", knowledgeBase.getId(), title);
+        }
 
         KnowledgeBase savedKnowledgeBase = knowledgeBaseRepository.save(knowledgeBase);
 
-        // 7. 保存 KnowledgeContent（不再包含 fileUrl）
-        KnowledgeContent knowledgeContent = new KnowledgeContent();
-        knowledgeContent.setKbId(savedKnowledgeBase.getId());
-        knowledgeContent.setContent(originalContent);
-        knowledgeContent.setContentCorrected(correctedContent);
-        knowledgeContent.setContentPinyin(pinyinContent);
-        knowledgeContent.setContentPinyinShort(pinyinShortContent);
-
-        KnowledgeContent savedKnowledgeContent =
-                knowledgeContentRepository.save(knowledgeContent);
-
-        log.info(
+        // 7. 保存 KnowledgeContent（如果是新知识或需要追加内容）
+        if (isNewKnowledge) {
+            // 新知识：创建新的KnowledgeContent
+            KnowledgeContent knowledgeContent = new KnowledgeContent();
+            knowledgeContent.setKbId(savedKnowledgeBase.getId());
+            knowledgeContent.setContent(originalContent);
+            knowledgeContent.setContentCorrected(correctedContent);
+            knowledgeContent.setContentPinyin(pinyinContent);
+            knowledgeContent.setContentPinyinShort(pinyinShortContent);
+            
+            KnowledgeContent savedKnowledgeContent = knowledgeContentRepository.save(knowledgeContent);
+            log.info(
                 "KnowledgeContent保存成功 kbId={}, contentLen={}, correctedLen={}",
                 savedKnowledgeContent.getKbId(),
                 originalContent.length(),
                 correctedContent.length()
-        );
+            );
+        } else {
+            // 已存在的知识：追加内容到现有的KnowledgeContent
+            KnowledgeContent existingContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
+            if (existingContent != null) {
+                // 追加新内容（使用换行分隔）
+                existingContent.setContent(existingContent.getContent() + "\n\n--- 新文件 ---\n\n" + originalContent);
+                existingContent.setContentCorrected(existingContent.getContentCorrected() + "\n\n" + correctedContent);
+                existingContent.setContentPinyin(existingContent.getContentPinyin() + "\n\n" + pinyinContent);
+                existingContent.setContentPinyinShort(existingContent.getContentPinyinShort() + "\n\n" + pinyinShortContent);
+                knowledgeContentRepository.save(existingContent);
+                log.info("已追加内容到现有KnowledgeContent, kbId={}", savedKnowledgeBase.getId());
+            } else {
+                // 如果不存在，则创建新的
+                KnowledgeContent knowledgeContent = new KnowledgeContent();
+                knowledgeContent.setKbId(savedKnowledgeBase.getId());
+                knowledgeContent.setContent(originalContent);
+                knowledgeContent.setContentCorrected(correctedContent);
+                knowledgeContent.setContentPinyin(pinyinContent);
+                knowledgeContent.setContentPinyinShort(pinyinShortContent);
+                knowledgeContentRepository.save(knowledgeContent);
+                log.info("为已存在的知识库创建 KnowledgeContent, kbId={}", savedKnowledgeBase.getId());
+            }
+        }
         
         // 8. 如果有文件URL，保存到 knowledge_file 表
         if (fileUrl != null && !fileUrl.isEmpty()) {
@@ -234,17 +268,41 @@ public class FileAuditServiceImpl implements FileAuditService {
             log.info("KnowledgeFile保存成功 kbId={}, fileUrl={}", savedKnowledgeBase.getId(), fileUrl);
         }
 
-        // 9. 建立 Lucene 索引（失败即回滚事务）
-        luceneUtil.addDocumentToIndex(
-                savedKnowledgeBase.getId(),
-                title,
-                originalContent,
-                correctedContent,
-                pinyinContent,
-                pinyinShortContent
-        );
-
-        log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
+        // 9. 建立或更新 Lucene 索引（失败即回滚事务）
+        if (isNewKnowledge) {
+            // 新知识：添加新索引
+            luceneUtil.addDocumentToIndex(
+                    savedKnowledgeBase.getId(),
+                    title,
+                    originalContent,
+                    correctedContent,
+                    pinyinContent,
+                    pinyinShortContent
+            );
+            log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
+        } else {
+            // 已存在的知识：更新索引（先删除后添加）
+            try {
+                luceneUtil.deleteDocumentFromIndex(savedKnowledgeBase.getId());
+                
+                // 获取完整的内容用于索引
+                KnowledgeContent fullContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
+                if (fullContent != null) {
+                    luceneUtil.addDocumentToIndex(
+                            savedKnowledgeBase.getId(),
+                            title,
+                            fullContent.getContent(),
+                            fullContent.getContentCorrected(),
+                            fullContent.getContentPinyin(),
+                            fullContent.getContentPinyinShort()
+                    );
+                }
+                log.info("Lucene索引已更新，知识库ID={}", savedKnowledgeBase.getId());
+            } catch (Exception e) {
+                log.error("更新Lucene索引失败，知识库ID={}", savedKnowledgeBase.getId(), e);
+                // 索引失败不影响主流程
+            }
+        }
 
         // 10. 异步向量化存储到 vector_sections（不阻塞审核流程）
         log.info("开始异步向量化处理，知识库ID={}", savedKnowledgeBase.getId());

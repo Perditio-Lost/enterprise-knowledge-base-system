@@ -52,7 +52,7 @@
           <h3>内容预览</h3>
           <el-button-group v-if="fileUrls && fileUrls.length > 0">
             <el-dropdown v-if="fileUrls.length > 1" trigger="click" @command="switchFile">
-              <el-button size="small" type="primary" plain>
+              <el-button size="small" type="primary" effect="dark" style="margin: 0 8px" >
                 文件 {{ currentFileIndex + 1 }}/{{ fileUrls.length }} <el-icon class="el-icon--right"><arrow-down /></el-icon>
               </el-button>
               <template #dropdown>

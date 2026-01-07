@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface KnowledgeBaseRepository extends JpaRepository<KnowledgeBase, Integer> {
 
     Optional<KnowledgeBase> findByNum(String num);
+    
+    Optional<KnowledgeBase> findByTitle(String title);
 
     List<KnowledgeBase> findByTitleContaining(String keyword);
 
