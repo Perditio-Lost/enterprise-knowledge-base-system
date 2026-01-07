@@ -385,7 +385,7 @@ html.dark {
 
 body {
   margin: 0;
-  font-family: var(--font-stack);
+  font-family: var(--font-stack),serif;
   background-color: var(--bg-color);
   color: var(--text-main);
   overflow: hidden;

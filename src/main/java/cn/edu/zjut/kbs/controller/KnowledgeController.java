@@ -1,7 +1,10 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeDetailDTO;
+import cn.edu.zjut.kbs.entity.Account;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
+import cn.edu.zjut.kbs.repository.AccountRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -16,6 +19,9 @@ public class KnowledgeController {
     
     @Autowired
     private KnowledgeBaseRepository knowledgeBaseRepository;
+    
+    @Autowired
+    private AccountRepository accountRepository;
     
     @GetMapping("/list")
     public Result<List<KnowledgeBase>> listAll() {
@@ -42,12 +48,34 @@ public class KnowledgeController {
     }
     
     @GetMapping("/{id}")
-    public Result<KnowledgeBase> getById(@PathVariable Integer id) {
+    public Result<KnowledgeDetailDTO> getById(@PathVariable Integer id) {
         try {
             log.info("收到获取知识库详情请求: id={}", id);
             KnowledgeBase kb = knowledgeBaseRepository.findById(id)
                     .orElseThrow(() -> new IllegalArgumentException("知识库不存在"));
-            return Result.success(kb);
+            
+            // 创建DTO并填充数据
+            KnowledgeDetailDTO dto = new KnowledgeDetailDTO();
+            dto.setId(kb.getId());
+            dto.setNum(kb.getNum());
+            dto.setTitle(kb.getTitle());
+            dto.setTags(kb.getTags());
+            dto.setKeywords(kb.getKeywords());
+            dto.setUploaderId(kb.getUploaderId());
+            dto.setUploadedAt(kb.getUploadedAt());
+            dto.setUpdatedAt(kb.getUpdatedAt());
+            dto.setViews(kb.getViews());
+            dto.setFavorites(kb.getFavorites());
+            
+            // 获取上传者用户名
+            if (kb.getUploaderId() != null) {
+                Account uploader = accountRepository.findById(kb.getUploaderId()).orElse(null);
+                if (uploader != null) {
+                    dto.setUploader(uploader.getUsername());
+                }
+            }
+            
+            return Result.success(dto);
         } catch (Exception e) {
             log.error("获取知识库详情失败: {}", e.getMessage(), e);
             return Result.error(e.getMessage());

@@ -1,5 +1,6 @@
 package cn.edu.zjut.kbs.service.impl;
 
+import cn.edu.zjut.kbs.dto.account.AccountProfileRequest;
 import cn.edu.zjut.kbs.entity.Account;
 import cn.edu.zjut.kbs.entity.Profile;
 import cn.edu.zjut.kbs.enums.RoleEnum;
@@ -15,12 +16,14 @@ import cn.edu.zjut.kbs.util.JwtUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import lombok.extern.slf4j.Slf4j;
 
-import java.util.HashMap;
+import java.util.ArrayList;import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 @Service
+@Slf4j
 public class AccountServiceImpl implements AccountService {
     @Autowired private AccountRepository accountRepository;
     @Autowired private ProfileRepository profileRepository;
@@ -197,11 +200,95 @@ public class AccountServiceImpl implements AccountService {
     }
 
     @Override
+    public List<AccountProfileRequest> getAllAccountsWithProfile() {
+        List<Account> accounts = accountRepository.findAll();
+        List<AccountProfileRequest> dtoList = new ArrayList<>();
+        
+        for (Account account : accounts) {
+            AccountProfileRequest dto = new AccountProfileRequest();
+            
+            // 设置 Account 信息
+            dto.setId(account.getId());
+            dto.setUsername(account.getUsername());
+            dto.setRole(account.getRole());
+            dto.setCreatedAt(account.getCreatedAt());
+            
+            // 获取并设置 Profile 信息
+            Profile profile = profileRepository.findById(account.getId()).orElse(null);
+            if (profile != null) {
+                dto.setEmail(profile.getEmail());
+                dto.setAvatarUrl(profile.getAvatarUrl());
+                dto.setFullName(profile.getFullName());
+                dto.setBirthday(profile.getBirthday());
+            }
+            
+            dtoList.add(dto);
+        }
+        
+        return dtoList;
+    }
+
+    @Override
     public Map<String, Object> getSystemMonitoringInfo() {
         Map<String, Object> map = new HashMap<>();
         map.put("total_users", accountRepository.count());
         map.put("locked_users", stateManager.getLockedUserCount());
         map.put("status", "Running");
         return map;
+    }
+
+    @Override
+    public Account getAccountByUsername(String username) {
+        return accountRepository.findByUsername(username).orElse(null);
+    }
+
+    @Override
+    @Transactional
+    public boolean promoteToManager(String username) {
+        try {
+            Account account = accountRepository.findByUsername(username)
+                    .orElseThrow(() -> new RuntimeException("用户不存在"));
+            
+            // 检查是否已经是 manager 或 root
+            if (account.getRole() == RoleEnum.manager) {
+                throw new RuntimeException("用户已经是管理员");
+            }
+            if (account.getRole() == RoleEnum.root) {
+                throw new RuntimeException("Root 用户不需要提权");
+            }
+            
+            // 提权为 manager
+            account.setRole(RoleEnum.manager);
+            accountRepository.save(account);
+            return true;
+        } catch (Exception e) {
+            log.error("提权失败: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    @Override
+    @Transactional
+    public boolean demoteToUser(String username) {
+        try {
+            Account account = accountRepository.findByUsername(username)
+                    .orElseThrow(() -> new RuntimeException("用户不存在"));
+            
+            // 检查是否已经是 user
+            if (account.getRole() == RoleEnum.user) {
+                throw new RuntimeException("用户已经是普通用户");
+            }
+            if (account.getRole() == RoleEnum.root) {
+                throw new RuntimeException("Root 用户不可降权");
+            }
+            
+            // 降权为 user
+            account.setRole(RoleEnum.user);
+            accountRepository.save(account);
+            return true;
+        } catch (Exception e) {
+            log.error("降权失败: {}", e.getMessage());
+            return false;
+        }
     }
 }

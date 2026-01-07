@@ -2,9 +2,12 @@ package cn.edu.zjut.kbs.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configuration.WebSecurityCustomizer;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 
 @Configuration
@@ -14,31 +17,55 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
         http
-                // 1. 关闭 CSRF (开发阶段建议关闭)
-                .csrf().disable()
-                // 2. 允许跨域
-                .cors().and()
-                // 3. 允许 H2 控制台使用 iframe (这一步对 H2 很重要！)
-                .headers().frameOptions().disable().and()
-                .authorizeHttpRequests()
-                // 放行登录、注册接口
-                .requestMatchers("/api/account/**").permitAll()
-                // 放行搜索接口
-                .requestMatchers("/api/search/**").permitAll()
-                // 放行 H2 控制台
-                .requestMatchers("/h2-console/**").permitAll()
-                // 放行前端静态资源
-                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**").permitAll()
-                // 其他接口需要认证（但认证逻辑在业务层实现）
-                .anyRequest().permitAll();
+                // 1. 关闭 CSRF（JWT + 前后端分离场景）
+                .csrf(AbstractHttpConfigurer::disable)
 
+                // 2. 启用 CORS（由 CorsConfigurationSource 提供配置）
+                .cors(Customizer.withDefaults())
+
+                // 3. 统一 Header 安全策略（不再允许 iframe）
+                .headers(headers -> headers
+                        .frameOptions(HeadersConfigurer.FrameOptionsConfig::sameOrigin)
+                )
+
+                // 4. 授权规则
+                .authorizeHttpRequests(auth -> auth
+                        // 登录 / 注册
+                        .requestMatchers("/api/account/**").permitAll()
+
+                        // 邮箱验证码
+                        .requestMatchers("/api/email/**").permitAll()
+
+                        // 搜索接口
+                        .requestMatchers("/api/search/**").permitAll()
+
+                        // Swagger
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**",
+                                "/swagger-ui.html"
+                        ).permitAll()
+
+                        // 前端静态资源
+                        .requestMatchers(
+                                "/",
+                                "/index.html",
+                                "/favicon.ico",
+                                "/assets/**"
+                        ).permitAll()
+
+                        // 其余接口：当前阶段全部放行
+                        // 后续接入 JWT Filter 后改为 authenticated()
+                        .anyRequest().permitAll()
+                );
         return http.build();
     }
-    
+
     // 配置静态资源不经过Spring Security过滤器
     @Bean
     public WebSecurityCustomizer webSecurityCustomizer() {
         return (web) -> web.ignoring()
-                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**");
+                .requestMatchers("/", "/index.html", "/favicon.ico", "/assets/**", 
+                                 "/swagger-ui/**", "/v3/api-docs/**");
     }
 }

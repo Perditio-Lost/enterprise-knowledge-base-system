@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -41,18 +42,18 @@ public class SearchServiceImpl implements SearchService {
         try {
             log.info("开始搜索，查询: {}", query);
             
-            // 检查Lucene索引是否健康
+            // 检查 Lucene 索引是否健康
             if (!luceneUtil.isIndexHealthy()) {
                 log.warn("Lucene索引不可用，返回空结果");
                 return new ArrayList<>();
             }
             
-            // 使用Lucene进行搜索
+            // 使用 Lucene 进行搜索
             List<LuceneUtil.SearchResult> luceneResults = luceneUtil.searchDocuments(query);
             
             log.info("Lucene搜索返回结果数量: {}", luceneResults.size());
             
-            // 将Lucene搜索结果转换为DTO
+            // 将 Lucene 搜索结果转换为 DTO
             List<SearchResult> results = luceneResults.stream()
                 .map(this::convertToSearchResultDTO)
                 .collect(Collectors.toList());
@@ -76,12 +77,10 @@ public class SearchServiceImpl implements SearchService {
             String processedDateRange = (dateRange != null && !dateRange.equals("undefined")) ? dateRange : "";
             
             // 如果查询关键词为空但有标签，则直接从数据库按标签查询
-            if ((processedQuery == null || processedQuery.trim().isEmpty()) && 
-                (processedTags != null && !processedTags.trim().isEmpty())) {
+            if (processedQuery.trim().isEmpty() && !processedTags.trim().isEmpty()) {
                 log.info("仅按标签搜索，标签: {}", processedTags);
                 return searchByTagsInternal(processedTags);
-            } else if ((processedQuery == null || processedQuery.trim().isEmpty()) && 
-                       (processedTags == null || processedTags.trim().isEmpty())) {
+            } else if (processedQuery.trim().isEmpty()) {
                 // 如果查询关键词和标签都为空，返回空结果
                 log.info("查询关键词和标签都为空，返回空结果");
                 return new ArrayList<>();
@@ -120,11 +119,11 @@ public class SearchServiceImpl implements SearchService {
             tagArray[i] = tagArray[i].trim();
         }
         
-        // 从数据库中查询匹配标签的知识库（使用PostgreSQL的数组包含操作符）
+        // 从数据库中查询匹配标签的知识库（使用 PostgreSQL 的数组包含操作符）
         List<KnowledgeBase> kbList = knowledgeBaseRepository.findByTagsOverlap(tagArray);
         log.info("数据库按标签查询返回 {} 个结果", kbList.size());
         
-        // 将KnowledgeBase转换为SearchResultDTO
+        // 将 KnowledgeBase 转换为 SearchResultDTO
         List<SearchResult> results = new ArrayList<>();
         for (KnowledgeBase kb : kbList) {
             SearchResult dto = new SearchResult();
@@ -143,9 +142,7 @@ public class SearchServiceImpl implements SearchService {
             
             // 获取上传者用户名
             if (kb.getUploaderId() != null) {
-                accountRepository.findById(kb.getUploaderId()).ifPresent(account -> {
-                    dto.setUploader(account.getUsername());
-                });
+                accountRepository.findById(kb.getUploaderId()).ifPresent(account -> dto.setUploader(account.getUsername()));
             }
             
             // 获取内容摘要
@@ -176,18 +173,20 @@ public class SearchServiceImpl implements SearchService {
             // 删除现有的索引文件
             java.nio.file.Path indexPath = java.nio.file.Paths.get(System.getProperty("user.dir", "."), "data", "lucene", "index");
             if (java.nio.file.Files.exists(indexPath)) {
-                java.nio.file.Files.walk(indexPath)
-                    .sorted((a, b) -> b.compareTo(a))
-                    .forEach(path -> {
-                        try {
-                            java.nio.file.Files.deleteIfExists(path);
-                        } catch (java.io.IOException ex) {
-                            log.warn("删除索引文件失败: {}", path, ex);
-                        }
-                    });
+                try (var pathStream = java.nio.file.Files.walk(indexPath)) {
+                    pathStream
+                        .sorted(Comparator.reverseOrder())
+                        .forEach(path -> {
+                            try {
+                                java.nio.file.Files.deleteIfExists(path);
+                            } catch (java.io.IOException ex) {
+                                log.warn("删除索引文件失败: {}", path, ex);
+                            }
+                        });
+                }
             }
             
-            // 重新初始化Lucene工具
+            // 重新初始化 Lucene 工具
             luceneUtil.initialize();
             
             // 获取所有知识库记录并重建索引
@@ -199,7 +198,7 @@ public class SearchServiceImpl implements SearchService {
                 KnowledgeContent content = knowledgeContentRepository.findById(kb.getId()).orElse(null);
                 if (content != null) {
                     try {
-                        // 使用HanLP工具生成拼音和首字母缩写
+                        // 使用 HanLP 工具生成拼音和首字母缩写
                         String pinyin = HanLPUtil.generatePinyin(content.getContent());
                         String pinyinShort = HanLPUtil.generatePinyinFirstLetter(content.getContent());
                         
@@ -230,7 +229,7 @@ public class SearchServiceImpl implements SearchService {
     }
     
     /**
-     * 将Lucene搜索结果转换为DTO
+     * 将 Lucene 搜索结果转换为 DTO
      */
     private SearchResult convertToSearchResultDTO(LuceneUtil.SearchResult luceneResult) {
         log.debug("转换搜索结果，kbId: {}", luceneResult.getKbId());
@@ -247,9 +246,7 @@ public class SearchServiceImpl implements SearchService {
             
             // 根据 uploaderId 获取用户名
             if (kb.getUploaderId() != null) {
-                accountRepository.findById(kb.getUploaderId()).ifPresent(account -> {
-                    dto.setUploader(account.getUsername());
-                });
+                accountRepository.findById(kb.getUploaderId()).ifPresent(account -> dto.setUploader(account.getUsername()));
             }
             
             dto.setUploadedAt(kb.getUploadedAt().toString());
@@ -312,7 +309,7 @@ public class SearchServiceImpl implements SearchService {
             
             boolean found = false;
             
-            // 检查tags字段
+            // 检查 tags 字段
             if (resultTags != null) {
                 String[] resultTagArray = resultTags.split(",");
                 for (String resultTag : resultTagArray) {
@@ -372,29 +369,5 @@ public class SearchServiceImpl implements SearchService {
             log.warn("日期范围过滤失败: {}", e.getMessage());
             return true; // 如果解析失败，不过滤
         }
-    }
-    
-    /**
-     * 根据文件类型过滤
-     */
-    private boolean filterByFileType(SearchResult result, String fileType) {
-        if (fileType == null || fileType.trim().isEmpty()) {
-            return true;
-        }
-        // 这里可以实现文件类型过滤逻辑
-        // 目前简化处理，总是返回true
-        return true;
-    }
-    
-    /**
-     * 根据部门过滤
-     */
-    private boolean filterByDepartment(SearchResult result, String department) {
-        if (department == null || department.trim().isEmpty()) {
-            return true;
-        }
-        // 这里可以实现部门过滤逻辑
-        // 目前简化处理，总是返回true
-        return true;
     }
 }
