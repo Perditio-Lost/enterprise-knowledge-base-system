@@ -7,7 +7,7 @@ import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
-import cn.edu.zjut.kbs.service.VectorStorageService;
+//import cn.edu.zjut.kbs.service.VectorStorageService;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.LuceneUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
@@ -49,8 +49,8 @@ public class FileAuditServiceImpl implements FileAuditService {
     @Autowired
     private LuceneUtil luceneUtil;
     
-    @Autowired
-    private VectorStorageService vectorStorageService;
+//    @Autowired
+//    private VectorStorageService vectorStorageService;
     
     @Autowired
     private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
@@ -106,6 +106,12 @@ public class FileAuditServiceImpl implements FileAuditService {
         String correctedContent = unescapeJsonString(extractFieldFromJson(content, "content_corrected"));
         String pinyinContent = unescapeJsonString(extractFieldFromJson(content, "content_pinyin"));
         String pinyinShortContent = unescapeJsonString(extractFieldFromJson(content, "content_pinyin_short"));
+        
+        // 确保必需字段不为null或空
+        if (originalContent == null) originalContent = "";
+        if (correctedContent == null) correctedContent = originalContent; // 如果纠错内容为空，使用原始内容
+        if (pinyinContent == null) pinyinContent = "";
+        if (pinyinShortContent == null) pinyinShortContent = "";
 
         OffsetDateTime uploadedAt = OffsetDateTime.parse(uploadedAtStr);
 
@@ -465,8 +471,10 @@ public class FileAuditServiceImpl implements FileAuditService {
     public void asyncVectorizeDocument(Long kbId, String content) {
         try {
             log.info("[异步向量化] 开始处理，知识库ID={}, 线程: {}", kbId, Thread.currentThread().getName());
-            vectorStorageService.handleFileUpload(kbId, content);
+//            vectorStorageService.handleFileUpload(kbId, content);
             log.info("[异步向量化] 处理完成，知识库ID={}", kbId);
+
+
         } catch (Exception e) {
             log.error("[异步向量化] 处理失败，知识库ID={}，错误: {}", kbId, e.getMessage(), e);
             // 向量化失败不影响主流程，只记录日志

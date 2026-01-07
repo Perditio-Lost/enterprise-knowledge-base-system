@@ -23,6 +23,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests()
                 // 放行登录、注册接口
                 .requestMatchers("/api/account/**").permitAll()
+                // 放行搜索接口
+                .requestMatchers("/api/search/**").permitAll()
                 // 放行 H2 控制台
                 .requestMatchers("/h2-console/**").permitAll()
                 // 放行前端静态资源

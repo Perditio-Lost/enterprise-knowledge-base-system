@@ -7,10 +7,12 @@ import MainLayout from '@/layout/MainLayout.vue'
 // 主页面
 import Dashboard from '@/views/Dashboard.vue'
 import Upload from "@/views/Upload.vue";
-import AiChatTest from "@/views/AiChatTest.vue";
+
 import ReviewManage from "@/views/ReviewManage.vue";
 import KnowledgeReview from "@/views/KnowledgeComment.vue";
 import Audit from "@/views/Audit.vue";
+import Search from "@/views/Search.vue";
+
 
 const router = createRouter({
     history: createWebHistory(),
@@ -65,10 +67,9 @@ const router = createRouter({
                     component: Audit,
                 },
                 {
-                    path: '/app/ai-chat',
-                    component: AiChatTest
+                    path: '/app/search',
+                    component: Search
                 },
-                
                 {
                     path: '/app/review-manage',
                     component: ReviewManage
