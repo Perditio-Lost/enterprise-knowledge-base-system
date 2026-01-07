@@ -746,8 +746,7 @@ onMounted(() => {
   height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 5px;
+  gap: 10px;
   width: 360px;
   overflow: hidden; /* ✅ 关键修复 */
 }
@@ -756,6 +755,7 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  padding: 1rem 0 0 1rem;
 }
 
 .chat-header h3 {

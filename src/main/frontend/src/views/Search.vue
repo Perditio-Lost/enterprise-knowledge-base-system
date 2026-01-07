@@ -54,16 +54,34 @@
           <!-- 标签筛选 -->
           <div class="filter-section">
             <h4>标签筛选</h4>
-            <div class="tag-checkboxes">
-              <el-checkbox
-                v-for="tag in allTags"
+            <el-select
+              v-model="tempSelectedTag"
+              placeholder="选择标签"
+              style="width: 100%"
+              @change="handleTagSelect"
+              clearable
+            >
+              <el-option
+                v-for="tag in availableTags"
                 :key="tag"
                 :label="tag"
-                v-model="selectedTagsMap[tag]"
-                @change="handleTagCheckChange"
+                :value="tag"
+              />
+            </el-select>
+            
+            <!-- 已选择的标签列表 -->
+            <div class="selected-tags" v-if="filters.tags.length > 0">
+              <el-tag
+                v-for="tag in filters.tags"
+                :key="tag"
+                closable
+                @close="removeTag(tag)"
+                type="primary"
+                effect="dark"
+                style="margin: 4px 4px 0 0"
               >
                 {{ tag }}
-              </el-checkbox>
+              </el-tag>
             </div>
           </div>
           
@@ -219,7 +237,12 @@ const filters = ref({
 
 // 标签选择相关
 const allTags = ref([])
-const selectedTagsMap = ref({})
+const tempSelectedTag = ref('') // 临时选中的标签
+
+// 计算可用的标签（排除已选择的）
+const availableTags = computed(() => {
+  return allTags.value.filter(tag => !filters.value.tags.includes(tag))
+})
 
 // 移动端筛选折叠状态
 const isMobileFilterVisible = ref(false)
@@ -230,12 +253,6 @@ const loadAllTags = async () => {
     const response = await getAllTags()
     if (response.code === 200) {
       allTags.value = response.data
-      // 初始化标签选中状态
-      const tagMap = {}
-      response.data.forEach(tag => {
-        tagMap[tag] = false
-      })
-      selectedTagsMap.value = tagMap
     } else {
       console.error('获取标签失败:', response.message)
     }
@@ -245,11 +262,23 @@ const loadAllTags = async () => {
   }
 }
 
-// 处理标签复选框变化
-const handleTagCheckChange = () => {
-  // 更新 filters.tags 数组
-  filters.value.tags = Object.keys(selectedTagsMap.value).filter(tag => selectedTagsMap.value[tag])
-  performSearch()
+// 处理标签选择
+const handleTagSelect = (tag) => {
+  if (tag && !filters.value.tags.includes(tag)) {
+    filters.value.tags.push(tag)
+    performSearch()
+  }
+  // 清空临时选择
+  tempSelectedTag.value = ''
+}
+
+// 移除标签
+const removeTag = (tag) => {
+  const index = filters.value.tags.indexOf(tag)
+  if (index > -1) {
+    filters.value.tags.splice(index, 1)
+    performSearch()
+  }
 }
 
 // 处理时间范围变化
@@ -427,10 +456,7 @@ const resetFilters = () => {
     tags: [],
     timeRange: 'all'
   }
-  // 重置所有标签选中状态
-  Object.keys(selectedTagsMap.value).forEach(tag => {
-    selectedTagsMap.value[tag] = false
-  })
+  tempSelectedTag.value = ''
   searchQuery.value = ''
   sortBy.value = 'views'
   sortOrder.value = 'desc'
@@ -463,7 +489,13 @@ const getTags = (result) => {
 const viewResult = (result) => {
   console.log('查看结果:', result)
   // 跳转到知识库详情页
-  router.push(`/app/knowledge-detail/${result.kbId}`)
+  // 兼容两种ID字段：kbId (搜索结果) 和 id (列表数据)
+  const knowledgeId = result.kbId || result.id
+  if (!knowledgeId) {
+    ElMessage.error('无法获取知识ID')
+    return
+  }
+  router.push(`/app/knowledge-detail/${knowledgeId}`)
 }
 
 // 格式化日期
@@ -689,45 +721,20 @@ onMounted(() => {
   margin-left: -1px;
 }
 
-/* 标签复选框样式 */
-.tag-checkboxes {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  max-height: 250px;
-  overflow-y: auto;
-  padding: 0.5rem;
+/* 已选择的标签列表 */
+.selected-tags {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
   background: rgba(0, 0, 0, 0.02);
-  border-radius: 6px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+  border-radius: 8px;
+  min-height: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
 }
 
-.tag-checkboxes::-webkit-scrollbar {
-  width: 6px;
-}
-
-.tag-checkboxes::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 3px;
-}
-
-.tag-checkboxes::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
-
-:deep(html.dark) .tag-checkboxes {
+:deep(html.dark) .selected-tags {
   background: rgba(255, 255, 255, 0.02);
-}
-
-.tag-checkboxes :deep(.el-checkbox) {
-  margin: 0;
-  padding: 0.25rem 0;
-}
-
-.tag-checkboxes :deep(.el-checkbox__label) {
-  font-size: 0.875rem;
-  color: var(--text-main);
 }
 
 .filter-actions {
@@ -1101,8 +1108,8 @@ onMounted(() => {
     height: calc(100vh - 2rem - 40px);
   }
   
-  .tag-checkboxes {
-    max-height: 150px;
+  .selected-tags {
+    padding: 0.5rem;
   }
   
   .result-card {
