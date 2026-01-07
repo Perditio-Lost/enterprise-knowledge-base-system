@@ -2,6 +2,7 @@ package cn.edu.zjut.kbs.service.impl;
 
 import cn.edu.zjut.kbs.service.FileUploadService;
 import cn.edu.zjut.kbs.util.FileParsingUtil;
+import cn.edu.zjut.kbs.util.FileTmpUtil;
 import cn.edu.zjut.kbs.util.HanLPUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -19,32 +20,42 @@ public class FileUploadServiceImpl implements FileUploadService {
     @Autowired
     private RedisUtil redisUtil;
     
+    @Autowired
+    private FileTmpUtil fileTmpUtil;
+    
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
     
     @Override
     public Integer fileUpload(MultipartFile file, String username, String title, String tags, String keywords) throws Exception {
+        String num = null;
         try {
-            // 1. 解析文件内容
+            // 1. 生成唯一标识符（使用时间戳）
+            String uniqueId = String.valueOf(System.currentTimeMillis() / 1000);
+            num = "KB" + uniqueId;
+            
+            // 2. 先保存原文件到临时目录 /data/tmp/{num}/
+            log.info("开始保存原文件到临时目录: {}, num: {}", file.getOriginalFilename(), num);
+            String tmpFilePath = fileTmpUtil.saveToTmp(file, num);
+            log.info("原文件已保存到临时目录: {}", tmpFilePath);
+            
+            // 3. 解析文件内容
             log.info("开始解析文件: {}", file.getOriginalFilename());
             String content = FileParsingUtil.parseFile(file);
             log.info("文件解析完成，内容长度: {}", content.length());
             
-            // 2. 使用HanLP处理文本：标准化 -> 生成拼音
+            // 4. 使用HanLP处理文本：标准化 -> 生成拼音
             log.info("开始使用HanLP处理文本");
             HanLPUtil.ProcessedText processedText = HanLPUtil.processText(content);
             log.info("HanLP文本处理完成");
             
-            // 3. 生成唯一标识符（使用时间戳）
-            String uniqueId = String.valueOf(System.currentTimeMillis() / 1000);
-            
-            // 4. 存储到Redis
+            // 5. 存储到Redis
             String redisKey = REDIS_FILE_KEY_PREFIX + uniqueId;
             
             // 创建包含文件信息的JSON字符串，匹配数据库字段结构
             StringBuilder jsonBuilder = new StringBuilder();
             jsonBuilder.append("{");
             // num字段：使用uniqueId作为编号
-            jsonBuilder.append("\"num\":\"KB").append(uniqueId).append("\",");
+            jsonBuilder.append("\"num\":\"").append(num).append("\",");
             jsonBuilder.append("\"title\":\"").append(escapeJson(title != null && !title.trim().isEmpty() ? title : file.getOriginalFilename())).append("\",");
             jsonBuilder.append("\"keywords\":\"").append(escapeJson(keywords != null ? keywords : "")).append("\",");
             jsonBuilder.append("\"uploader\":\"").append(escapeJson(username)).append("\",");  // 仍然存储username以便在审核时查找用户ID
@@ -52,7 +63,6 @@ public class FileUploadServiceImpl implements FileUploadService {
             jsonBuilder.append("\"uploaded_at\":\"").append(escapeJson(currentTime)).append("\",");
             jsonBuilder.append("\"updated_at\":\"").append(escapeJson(currentTime)).append("\",");
             // knowledge_content 表字段
-            jsonBuilder.append("\"file_url\":\"\",");
             jsonBuilder.append("\"content\":\"").append(escapeJsonForNaturalLanguage(content)).append("\",");
             jsonBuilder.append("\"content_corrected\":\"").append(escapeJsonForNaturalLanguage(processedText.getCorrectedText())).append("\",");
             jsonBuilder.append("\"content_pinyin\":\"").append(escapeJsonForNaturalLanguage(processedText.getPinyin())).append("\",");
@@ -67,7 +77,7 @@ public class FileUploadServiceImpl implements FileUploadService {
             // 记录 Redis 中存储的内容
             log.info("准备存储到Redis，键: {}", redisKey);
             log.info("文档元数据: num={}, title={}, uploader={}, originalFilename={}", 
-                "KB" + uniqueId, 
+                num, 
                 title != null && !title.trim().isEmpty() ? title : file.getOriginalFilename(), 
                 username, 
                 file.getOriginalFilename());
@@ -87,6 +97,15 @@ public class FileUploadServiceImpl implements FileUploadService {
             return Integer.parseInt(uniqueId);
         } catch (Exception e) {
             log.error("文件上传过程中发生错误: {}", e.getMessage(), e);
+            // 如果出错，清理临时文件
+            if (num != null) {
+                try {
+                    fileTmpUtil.deleteTmpDirectory(num);
+                    log.info("已清理临时文件目录: {}", num);
+                } catch (Exception cleanupEx) {
+                    log.warn("清理临时文件目录失败: {}, 错误: {}", num, cleanupEx.getMessage());
+                }
+            }
             // 重新抛出异常，让控制器处理
             throw e;
         }

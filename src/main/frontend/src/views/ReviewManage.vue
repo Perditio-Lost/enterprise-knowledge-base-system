@@ -52,12 +52,13 @@
         <el-form-item>
           <el-button @click="resetFilters">重置筛选</el-button>
         </el-form-item>
+        <el-form-item>
+          <!-- 统计信息 -->
+          <div class="stats-info">
+            <el-tag type="info" effect="plain">共有 {{ filteredReviews.length }} 条评论</el-tag>
+          </div>
+        </el-form-item>
       </el-form>
-      
-      <!-- 统计信息 -->
-      <div class="stats-info">
-        <el-tag type="info" effect="plain">共有 {{ filteredReviews.length }} 条评论</el-tag>
-      </div>
     </div>
 
     <!-- 评论列表 -->
@@ -341,7 +342,6 @@ onMounted(() => {
 }
 
 .stats-info {
-  display: flex;
   align-items: center;
   gap: 12px;
 }

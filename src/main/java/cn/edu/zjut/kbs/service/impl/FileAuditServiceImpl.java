@@ -3,21 +3,25 @@ package cn.edu.zjut.kbs.service.impl;
 import cn.edu.zjut.kbs.dto.file.PendingFileRequest;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
 import cn.edu.zjut.kbs.entity.KnowledgeContent;
+import cn.edu.zjut.kbs.entity.KnowledgeFile;
 import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
+import cn.edu.zjut.kbs.repository.KnowledgeFileRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
 import cn.edu.zjut.kbs.service.VectorStorageService;
+import cn.edu.zjut.kbs.util.FileTmpUtil;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import cn.edu.zjut.kbs.util.LuceneUtil;
+import cn.edu.zjut.kbs.util.OssUtil;
 import cn.edu.zjut.kbs.util.RedisUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 
 import jakarta.servlet.http.HttpServletRequest;
 
+import java.io.File;
 import java.io.IOException;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -47,6 +51,9 @@ public class FileAuditServiceImpl implements FileAuditService {
     private KnowledgeContentRepository knowledgeContentRepository;
     
     @Autowired
+    private KnowledgeFileRepository knowledgeFileRepository;
+    
+    @Autowired
     private LuceneUtil luceneUtil;
     
     @Autowired
@@ -54,6 +61,12 @@ public class FileAuditServiceImpl implements FileAuditService {
     
     @Autowired
     private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
+    
+    @Autowired
+    private OssUtil ossUtil;
+    
+    @Autowired
+    private FileTmpUtil fileTmpUtil;
 
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
 
@@ -73,11 +86,29 @@ public class FileAuditServiceImpl implements FileAuditService {
             log.warn("Redis中没有找到内容，文件ID: {}", fileId);
             return false;
         }
+        
+        // 提取 num 用于后续操作
+        String num = unescapeJsonString(extractFieldFromJson(content, "num"));
 
         // 3. 非通过状态直接处理
         if ("rejected".equals(status)) {
             redisUtil.delete(redisKey);
             log.info("文件审核拒绝，已从Redis删除，文件ID: {}", fileId);
+            
+            // 删除临时文件目录
+            if (num != null && !num.isEmpty()) {
+                try {
+                    boolean deleted = fileTmpUtil.deleteTmpDirectory(num);
+                    if (deleted) {
+                        log.info("临时文件目录已删除: {}", num);
+                    } else {
+                        log.warn("临时文件目录删除失败或不存在: {}", num);
+                    }
+                } catch (Exception e) {
+                    log.error("删除临时文件目录失败: {}, 错误: {}", num, e.getMessage(), e);
+                }
+            }
+            
             return true;
         }
 
@@ -89,12 +120,13 @@ public class FileAuditServiceImpl implements FileAuditService {
         log.info("开始处理审核通过的文件，文件ID: {}", fileId);
 
         // 4. 解析并反转义 JSON 字段
-        String num = unescapeJsonString(extractFieldFromJson(content, "num"));
+        // num已经在前面提取过了
         String title = unescapeJsonString(extractFieldFromJson(content, "title"));
         String keywords = unescapeJsonString(extractFieldFromJson(content, "keywords"));
         String tagsStr = extractFieldFromJson(content, "tags"); // 提取 tags 字段
         String uploaderUsername = unescapeJsonString(extractFieldFromJson(content, "uploader"));
         String uploadedAtStr = unescapeJsonString(extractFieldFromJson(content, "uploaded_at"));
+        String originalFilename = unescapeJsonString(extractFieldFromJson(content, "originalFilename"));
 
         // 根据 username 查找用户 ID
         cn.edu.zjut.kbs.entity.Account account = accountRepository.findByUsername(uploaderUsername)
@@ -107,7 +139,7 @@ public class FileAuditServiceImpl implements FileAuditService {
         String pinyinContent = unescapeJsonString(extractFieldFromJson(content, "content_pinyin"));
         String pinyinShortContent = unescapeJsonString(extractFieldFromJson(content, "content_pinyin_short"));
         
-        // 确保必需字段不为null或空
+        // 确保必需字段不为 null 或空
         if (originalContent == null) originalContent = "";
         if (correctedContent == null) correctedContent = originalContent; // 如果纠错内容为空，使用原始内容
         if (pinyinContent == null) pinyinContent = "";
@@ -127,8 +159,43 @@ public class FileAuditServiceImpl implements FileAuditService {
                     .toArray(String[]::new);
             log.info("解析 tags 数组: {}", java.util.Arrays.toString(tagsArray));
         }
+        
+        // 5. 从临时目录获取原文件并上传到OSS
+        String fileUrl = "";
+        try {
+            // 获取临时目录中的文件
+            String[] tmpFiles = fileTmpUtil.listFiles(num);
+            if (tmpFiles != null && tmpFiles.length > 0) {
+                // 使用原始文件名
+                File tmpFile = fileTmpUtil.getFile(num, originalFilename);
+                if (tmpFile != null && tmpFile.exists()) {
+                    // 构建OSS文件名: num-originalFilename
+                    String ossFileName = num + "-" + originalFilename;
+                    log.info("开始上传文件到OSS: {}", ossFileName);
+                    
+                    // 上传到OSS的/file目录
+                    fileUrl = ossUtil.uploadFileWithName(
+                        new org.springframework.mock.web.MockMultipartFile(
+                            "file",
+                            tmpFile.getName(),
+                            null,
+                            new java.io.FileInputStream(tmpFile)
+                        ),
+                        "file/" + ossFileName
+                    );
+                    log.info("文件上传到OSS成功: {}", fileUrl);
+                } else {
+                    log.warn("临时文件不存在: num={}, filename={}", num, originalFilename);
+                }
+            } else {
+                log.warn("临时目录为空: num={}", num);
+            }
+        } catch (Exception e) {
+            log.error("上传文件到OSS失败: num={}, error={}", num, e.getMessage(), e);
+            // OSS上传失败不影响主流程，继续执行
+        }
 
-        // 5. 保存 KnowledgeBase
+        // 6. 保存 KnowledgeBase
         KnowledgeBase knowledgeBase = new KnowledgeBase();
         knowledgeBase.setNum(num);
         knowledgeBase.setTitle(title);
@@ -140,7 +207,7 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         KnowledgeBase savedKnowledgeBase = knowledgeBaseRepository.save(knowledgeBase);
 
-        // 6. 保存 KnowledgeContent
+        // 7. 保存 KnowledgeContent（不再包含 fileUrl）
         KnowledgeContent knowledgeContent = new KnowledgeContent();
         knowledgeContent.setKbId(savedKnowledgeBase.getId());
         knowledgeContent.setContent(originalContent);
@@ -154,11 +221,20 @@ public class FileAuditServiceImpl implements FileAuditService {
         log.info(
                 "KnowledgeContent保存成功 kbId={}, contentLen={}, correctedLen={}",
                 savedKnowledgeContent.getKbId(),
-                originalContent != null ? originalContent.length() : 0,
-                correctedContent != null ? correctedContent.length() : 0
+                originalContent.length(),
+                correctedContent.length()
         );
+        
+        // 8. 如果有文件URL，保存到 knowledge_file 表
+        if (fileUrl != null && !fileUrl.isEmpty()) {
+            KnowledgeFile knowledgeFile = new KnowledgeFile();
+            knowledgeFile.setKbId(savedKnowledgeBase.getId());
+            knowledgeFile.setFileUrl(fileUrl);
+            knowledgeFileRepository.save(knowledgeFile);
+            log.info("KnowledgeFile保存成功 kbId={}, fileUrl={}", savedKnowledgeBase.getId(), fileUrl);
+        }
 
-        // 7. 建立 Lucene 索引（失败即回滚事务）
+        // 9. 建立 Lucene 索引（失败即回滚事务）
         luceneUtil.addDocumentToIndex(
                 savedKnowledgeBase.getId(),
                 title,
@@ -170,7 +246,7 @@ public class FileAuditServiceImpl implements FileAuditService {
 
         log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
 
-        // 8. 异步向量化存储到 vector_sections（不阻塞审核流程）
+        // 10. 异步向量化存储到 vector_sections（不阻塞审核流程）
         log.info("开始异步向量化处理，知识库ID={}", savedKnowledgeBase.getId());
         try {
             // 直接调用 VectorStorageService 的方法
@@ -181,13 +257,25 @@ public class FileAuditServiceImpl implements FileAuditService {
             log.error("向量化存储失败，知识库ID={}，错误: {}", savedKnowledgeBase.getId(), e.getMessage(), e);
         }
 
-        // 9. 注册事务后置处理：只在事务成功提交后才删除 Redis
+        // 11. 注册事务后置处理：只在事务成功提交后才删除 Redis 和临时文件
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override
             public void afterCommit() {
                 // 事务成功提交后才执行 Redis 删除
                 redisUtil.delete(redisKey);
                 log.info("Redis 缓存已清理，文件ID: {}", fileId);
+                
+                // 删除临时文件目录
+                try {
+                    boolean deleted = fileTmpUtil.deleteTmpDirectory(num);
+                    if (deleted) {
+                        log.info("临时文件目录已删除: {}", num);
+                    } else {
+                        log.warn("临时文件目录删除失败或不存在: {}", num);
+                    }
+                } catch (Exception e) {
+                    log.error("删除临时文件目录失败: {}, 错误: {}", num, e.getMessage(), e);
+                }
             }
         });
 

@@ -1,15 +1,20 @@
 package cn.edu.zjut.kbs.controller;
 
 import cn.edu.zjut.kbs.common.Result;
-import cn.edu.zjut.kbs.dto.knowledge.KnowledgeDetailDTO;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeDetailRequest;
 import cn.edu.zjut.kbs.entity.Account;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
+import cn.edu.zjut.kbs.entity.KnowledgeFile;
 import cn.edu.zjut.kbs.repository.AccountRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
+import cn.edu.zjut.kbs.repository.KnowledgeFileRepository;
+import cn.edu.zjut.kbs.service.ViewHistoryService;
+import cn.edu.zjut.kbs.util.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
 
+import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 
 @Slf4j
@@ -22,6 +27,15 @@ public class KnowledgeController {
     
     @Autowired
     private AccountRepository accountRepository;
+    
+    @Autowired
+    private KnowledgeFileRepository knowledgeFileRepository;
+    
+    @Autowired
+    private ViewHistoryService viewHistoryService;
+    
+    @Autowired
+    private JwtUtil jwtUtil;
     
     @GetMapping("/list")
     public Result<List<KnowledgeBase>> listAll() {
@@ -48,14 +62,20 @@ public class KnowledgeController {
     }
     
     @GetMapping("/{id}")
-    public Result<KnowledgeDetailDTO> getById(@PathVariable Integer id) {
+    public Result<KnowledgeDetailRequest> getById(@PathVariable Integer id, HttpServletRequest request) {
         try {
             log.info("收到获取知识库详情请求: id={}", id);
             KnowledgeBase kb = knowledgeBaseRepository.findById(id)
                     .orElseThrow(() -> new IllegalArgumentException("知识库不存在"));
             
-            // 创建DTO并填充数据
-            KnowledgeDetailDTO dto = new KnowledgeDetailDTO();
+            // 记录浏览历史
+            Integer userId = getUserIdFromToken(request);
+            if (userId != null) {
+                viewHistoryService.recordView(userId, id);
+            }
+            
+            // 创建 DTO 并填充数据
+            KnowledgeDetailRequest dto = new KnowledgeDetailRequest();
             dto.setId(kb.getId());
             dto.setNum(kb.getNum());
             dto.setTitle(kb.getTitle());
@@ -73,6 +93,15 @@ public class KnowledgeController {
                 if (uploader != null) {
                     dto.setUploader(uploader.getUsername());
                 }
+            }
+            
+            // 获取文件URL列表（如果有）
+            List<KnowledgeFile> files = knowledgeFileRepository.findByKbId(id);
+            if (files != null && !files.isEmpty()) {
+                List<String> fileUrls = files.stream()
+                        .map(KnowledgeFile::getFileUrl)
+                        .collect(java.util.stream.Collectors.toList());
+                dto.setFileUrls(fileUrls);
             }
             
             return Result.success(dto);
@@ -143,6 +172,23 @@ public class KnowledgeController {
         } catch (Exception e) {
             log.error("获取所有标签失败: {}", e.getMessage(), e);
             return Result.error(e.getMessage());
+        }
+    }
+    
+    /**
+     * 从 Token 中获取用户 ID
+     */
+    private Integer getUserIdFromToken(HttpServletRequest request) {
+        try {
+            String token = request.getHeader("Authorization");
+            if (token != null && token.startsWith("Bearer ")) {
+                token = token.substring(7);
+                return jwtUtil.getUserIdFromToken(token);
+            }
+            return null;
+        } catch (Exception e) {
+            log.warn("获取用户ID失败: {}", e.getMessage());
+            return null;
         }
     }
 }

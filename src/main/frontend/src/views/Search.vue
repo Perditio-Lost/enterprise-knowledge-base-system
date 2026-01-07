@@ -764,6 +764,7 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  min-height: 0;
 }
 
 .results-card .search-box {
@@ -804,36 +805,7 @@ onMounted(() => {
   padding-right: 4px;
   scrollbar-width: thin;
   scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
-}
-
-.results-content::-webkit-scrollbar {
-  width: 6px;
-}
-
-.results-content::-webkit-scrollbar-thumb {
-  background: rgba(0, 0, 0, 0.2);
-  border-radius: 3px;
-}
-
-.results-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(0, 0, 0, 0.3);
-}
-
-:deep(html.dark) .results-content::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.2);
-}
-
-:deep(html.dark) .results-content::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
-}
-
-.results-content {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-right: 4px;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(0, 0, 0, 0.2) transparent;
+  min-height: 0;
 }
 
 .results-content::-webkit-scrollbar {
@@ -883,6 +855,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: 0.75rem;
+  width: 100%;
+  max-height: 75vh;      /* 或你需要的高度 */
+  overflow-y: auto !important;       /* 内容超出才滚动 */
 }
 
 .result-card {

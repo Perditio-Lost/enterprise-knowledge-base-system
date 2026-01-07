@@ -129,8 +129,8 @@
 
         <div class="drawer-actions">
           <el-button class="action-btn" plain :icon="User" @click="showProfileDialog">个人资料</el-button>
-          <el-button class="action-btn" plain :icon="Star">知识收藏</el-button>
-          <el-button class="action-btn" plain :icon="Clock">历史记录</el-button>
+          <el-button class="action-btn" plain :icon="Star" @click="showFavoriteDialog">知识收藏</el-button>
+          <el-button class="action-btn" plain :icon="Clock" @click="showHistoryDialog">历史记录</el-button>
           <div class="drawer-footer">
             <el-button class="action-btn danger-btn" plain icon="SwitchButton" @click="handleLogout">退出登录</el-button>
           </div>
@@ -221,6 +221,134 @@
         </div>
       </template>
     </el-dialog>
+
+    <!-- 收藏列表对话框 -->
+    <el-dialog
+        v-model="favoriteDialogVisible"
+        title="我的收藏"
+        width="800px"
+        :close-on-click-modal="false"
+    >
+      <div v-loading="favoriteLoading" class="knowledge-list-container">
+        <div v-if="favoriteList.length === 0" class="empty-state">
+          <el-empty description="还没有收藏任何知识" />
+        </div>
+        <div v-else class="results-list">
+          <div 
+            v-for="item in favoriteList" 
+            :key="item.id" 
+            class="result-card"
+            @click="viewKnowledge(item.id)"
+          >
+            <div class="result-icon">
+              <el-icon :size="32" :color="getFileIconColor(item)">
+                <component :is="getFileIcon(item)" />
+              </el-icon>
+            </div>
+            
+            <div class="result-content-wrapper">
+              <div class="result-title-row">
+                <h3 class="result-title">{{ item.title }}</h3>
+                <div class="result-tags">
+                  <el-tag 
+                    v-for="tag in getTags(item).slice(0, 3)" 
+                    :key="tag" 
+                    size="small"
+                    type="primary"
+                    effect="dark"
+                  >
+                    {{ tag }}
+                  </el-tag>
+                </div>
+              </div>
+            </div>
+            
+            <div class="result-meta-wrapper">
+              <div class="result-meta-item">
+                <el-icon :size="14"><User /></el-icon>
+                <span>{{ item.uploader || '未知' }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><Clock /></el-icon>
+                <span>{{ formatDate(item.uploadedAt) }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><View /></el-icon>
+                <span>{{ formatNumber(item.views || 0) }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><Star /></el-icon>
+                <span>{{ formatNumber(item.favorites || 0) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
+
+    <!-- 历史记录对话框 -->
+    <el-dialog
+        v-model="historyDialogVisible"
+        title="浏览历史"
+        width="800px"
+        :close-on-click-modal="false"
+    >
+      <div v-loading="historyLoading" class="knowledge-list-container">
+        <div v-if="historyList.length === 0" class="empty-state">
+          <el-empty description="还没有浏览记录" />
+        </div>
+        <div v-else class="results-list">
+          <div 
+            v-for="item in historyList" 
+            :key="item.id" 
+            class="result-card"
+            @click="viewKnowledge(item.id)"
+          >
+            <div class="result-icon">
+              <el-icon :size="32" :color="getFileIconColor(item)">
+                <component :is="getFileIcon(item)" />
+              </el-icon>
+            </div>
+            
+            <div class="result-content-wrapper">
+              <div class="result-title-row">
+                <h3 class="result-title">{{ item.title }}</h3>
+                <div class="result-tags">
+                  <el-tag 
+                    v-for="tag in getTags(item).slice(0, 3)" 
+                    :key="tag" 
+                    size="small"
+                    type="primary"
+                    effect="dark"
+                  >
+                    {{ tag }}
+                  </el-tag>
+                </div>
+              </div>
+            </div>
+            
+            <div class="result-meta-wrapper">
+              <div class="result-meta-item">
+                <el-icon :size="14"><User /></el-icon>
+                <span>{{ item.uploader || '未知' }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><Clock /></el-icon>
+                <span>{{ formatDate(item.uploadedAt) }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><View /></el-icon>
+                <span>{{ formatNumber(item.views || 0) }}</span>
+              </div>
+              <div class="result-meta-item">
+                <el-icon :size="14"><Star /></el-icon>
+                <span>{{ formatNumber(item.favorites || 0) }}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </el-dialog>
   </div>
 </template>
 
@@ -232,7 +360,7 @@ import { useRouter } from 'vue-router'
 import {
   Sunny, Moon,ChatDotRound,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  Star, Clock, Lock
+  Star, Clock, Lock, View, Document, Files, Tickets
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import request from '@/api/request'
@@ -303,6 +431,16 @@ const role = computed(() => userStore.role)
 const fullName = computed(() => userStore.fullName)
 const userEmail = computed(() => userStore.email)
 const avatarUrl = computed(() => userStore.avatarUrl)
+
+// 收藏列表对话框
+const favoriteDialogVisible = ref(false)
+const favoriteLoading = ref(false)
+const favoriteList = ref([])
+
+// 历史记录对话框
+const historyDialogVisible = ref(false)
+const historyLoading = ref(false)
+const historyList = ref([])
 
 // 计算是否为root用户
 const isRootUser = computed(() => {
@@ -435,6 +573,126 @@ const changePassword = async () => {
 const handleLogout = () => {
   userStore.logout()
   router.push('/login')
+}
+
+// 显示收藏列表对话框
+const showFavoriteDialog = async () => {
+  favoriteDialogVisible.value = true
+  favoriteLoading.value = true
+  
+  try {
+    const response = await request.get('/favorite/list')
+    if (response.code === 200) {
+      favoriteList.value = response.data || []
+    } else {
+      ElMessage.error('获取收藏列表失败')
+      favoriteList.value = []
+    }
+  } catch (error) {
+    console.error('获取收藏列表失败:', error)
+    ElMessage.error('获取收藏列表失败')
+    favoriteList.value = []
+  } finally {
+    favoriteLoading.value = false
+  }
+}
+
+// 显示历史记录对话框
+const showHistoryDialog = async () => {
+  historyDialogVisible.value = true
+  historyLoading.value = true
+  
+  try {
+    const response = await request.get('/view-history/list')
+    if (response.code === 200) {
+      historyList.value = response.data || []
+    } else {
+      ElMessage.error('获取浏览历史失败')
+      historyList.value = []
+    }
+  } catch (error) {
+    console.error('获取浏览历史失败:', error)
+    ElMessage.error('获取浏览历史失败')
+    historyList.value = []
+  } finally {
+    historyLoading.value = false
+  }
+}
+
+// 查看知识详情
+const viewKnowledge = (id) => {
+  router.push(`/app/knowledge-detail/${id}`)
+  favoriteDialogVisible.value = false
+  historyDialogVisible.value = false
+  drawerVisible.value = false
+}
+
+// 获取文件图标
+const getFileIcon = (item) => {
+  const title = item.title || ''
+  const ext = title.split('.').pop()?.toLowerCase()
+  
+  if (['pdf'].includes(ext)) return Document
+  if (['doc', 'docx', 'txt', 'md'].includes(ext)) return Tickets
+  if (['xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) return Files
+  return Document // 默认图标
+}
+
+// 获取文件图标颜色
+const getFileIconColor = (item) => {
+  const title = item.title || ''
+  const ext = title.split('.').pop()?.toLowerCase()
+  
+  if (['pdf'].includes(ext)) return '#f56c6c'
+  if (['doc', 'docx', 'txt', 'md'].includes(ext)) return '#409eff'
+  if (['xls', 'xlsx'].includes(ext)) return '#67c23a'
+  if (['ppt', 'pptx'].includes(ext)) return '#e6a23c'
+  return '#909399'
+}
+
+// 获取标签
+const getTags = (item) => {
+  if (item.tags) {
+    // 如果有专门的tags字段，优先使用
+    if (Array.isArray(item.tags)) {
+      return item.tags
+    } else if (typeof item.tags === 'string') {
+      return item.tags.split(',').map(tag => tag.trim()).filter(tag => tag)
+    }
+  }
+  // 否则尝试从 keywords 字段获取
+  if (item.keywords) {
+    return item.keywords.split(',').map(tag => tag.trim()).filter(tag => tag)
+  }
+  return []
+}
+
+// 格式化日期
+const formatDate = (dateTimeStr) => {
+  if (!dateTimeStr) return '未知时间'
+  try {
+    const date = new Date(dateTimeStr)
+    const now = new Date()
+    const diff = now - date
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24))
+    
+    if (days === 0) return '今天'
+    if (days === 1) return '昨天'
+    if (days < 7) return `${days}天前`
+    if (days < 30) return `${Math.floor(days / 7)}周前`
+    if (days < 365) return `${Math.floor(days / 30)}个月前`
+    return `${Math.floor(days / 365)}年前`
+  } catch (error) {
+    return dateTimeStr
+  }
+}
+
+// 格式化数字
+const formatNumber = (num) => {
+  if (typeof num !== 'number') return num
+  if (num >= 10000) return (num / 10000).toFixed(1) + 'w'
+  if (num >= 1000) return (num / 1000).toFixed(1) + 'k'
+  return num.toString()
 }
 
 // 主题切换（带圆形扩散动画）
@@ -1016,5 +1274,153 @@ body {
 /* Hover 效果 */
 .hamburger:hover span {
   background-color: var(--text-main);
+}
+
+/* ========================
+   7. 知识列表对话框样式
+======================== */
+.knowledge-list-container {
+  min-height: 400px;
+  max-height: 600px;
+  overflow-y: auto;
+  padding: 4px;
+}
+
+.empty-state {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 400px;
+}
+
+.results-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: 100%;
+}
+
+.result-card {
+  background: var(--glass-bg);
+  border: 1px solid rgba(0, 0, 0, 0.12) !important;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  border-radius: 12px;
+  padding: 1.125rem 1.5rem;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  min-height: 76px;
+}
+
+:deep(html.dark) .result-card {
+  border: 1px solid var(--glass-border) !important;
+  box-shadow: var(--glass-shadow);
+}
+
+.result-card:hover {
+  transform: translateX(4px);
+  border-color: var(--primary) !important;
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
+}
+
+.result-icon {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 52px;
+  height: 52px;
+  background: rgba(0, 0, 0, 0.02);
+  border-radius: 10px;
+}
+
+:deep(html.dark) .result-icon {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.result-content-wrapper {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.result-title-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.result-title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text-main);
+  font-family: 'LXGW WenKai', sans-serif;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 400px;
+}
+
+.result-tags {
+  display: flex;
+  gap: 0.375rem;
+  flex-wrap: nowrap;
+  overflow: hidden;
+}
+
+.result-tags .el-tag {
+  flex-shrink: 0;
+}
+
+.result-meta-wrapper {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 1.5rem;
+}
+
+.result-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  color: var(--text-sub);
+  white-space: nowrap;
+}
+
+.result-meta-item .el-icon {
+  color: var(--text-sub);
+  flex-shrink: 0;
+}
+
+.result-meta-item span {
+  font-family: system-ui;
+}
+
+@media (max-width: 768px) {
+  .result-card {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.875rem;
+    padding: 1rem;
+  }
+  
+  .result-meta-wrapper {
+    flex-direction: row;
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 0.875rem;
+  }
+  
+  .result-title {
+    max-width: 100%;
+  }
 }
 </style>

@@ -242,7 +242,7 @@ public class AccountController {
      * 获取当前登录用户的 Profile 信息
      */
     @GetMapping("/profile")
-    public Result<AccountWithProfileDTO> getProfile(HttpServletRequest request) {
+    public Result<AccountProfileRequest> getProfile(HttpServletRequest request) {
         try {
             String authHeader = request.getHeader("Authorization");
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {
@@ -266,7 +266,7 @@ public class AccountController {
             // 获取 Profile 信息
             Profile profile = profileRepository.findById(userId).orElse(null);
             
-            AccountWithProfileDTO dto = new AccountWithProfileDTO();
+            AccountProfileRequest dto = new AccountProfileRequest();
             dto.setId(account.getId());
             dto.setUsername(account.getUsername());
             dto.setRole(account.getRole());
@@ -291,7 +291,7 @@ public class AccountController {
      * 更新当前登录用户的 Profile 信息
      */
     @PostMapping("/profile/update")
-    public Result<String> updateProfile(@RequestBody AccountWithProfileDTO dto, HttpServletRequest request) {
+    public Result<String> updateProfile(@RequestBody AccountProfileRequest dto, HttpServletRequest request) {
         try {
             String authHeader = request.getHeader("Authorization");
             if (authHeader == null || !authHeader.startsWith("Bearer ")) {

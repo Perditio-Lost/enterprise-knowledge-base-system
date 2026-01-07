@@ -19,6 +19,19 @@
               <span class="meta-item">{{ formatDate(knowledgeBase.uploadedAt) }}</span>
             </div>
           </div>
+          
+          <!-- 收藏按钮（右上角） -->
+          <div class="kb-actions">
+            <el-button 
+              :type="isFavorited ? 'warning' : 'default'" 
+              :icon="isFavorited ? StarFilled : Star" 
+              @click="toggleFavorite"
+              :loading="favoriteLoading"
+              size="large"
+            >
+              {{ isFavorited ? '已收藏' : '收藏' }}
+            </el-button>
+          </div>
         </div>
 
         <div class="kb-tags" v-if="knowledgeBase.tags && knowledgeBase.tags.length > 0">
@@ -37,10 +50,85 @@
       <div class="preview-section glass-card">
         <div class="preview-header">
           <h3>内容预览</h3>
+          <el-button-group v-if="fileUrls && fileUrls.length > 0">
+            <el-dropdown v-if="fileUrls.length > 1" trigger="click" @command="switchFile">
+              <el-button size="small" type="primary" plain>
+                文件 {{ currentFileIndex + 1 }}/{{ fileUrls.length }} <el-icon class="el-icon--right"><arrow-down /></el-icon>
+              </el-button>
+              <template #dropdown>
+                <el-dropdown-menu>
+                  <el-dropdown-item v-for="(url, index) in fileUrls" :key="index" :command="index">
+                    文件 {{ index + 1 }}: {{ getFileName(url) }}
+                  </el-dropdown-item>
+                </el-dropdown-menu>
+              </template>
+            </el-dropdown>
+            <el-button @click="downloadFile" size="small" type="primary" effect="dark" style="margin: 0 8px">
+              <el-icon><Download /></el-icon>
+              下载
+            </el-button>
+          </el-button-group>
         </div>
         <el-divider style="margin: 12px 0" />
         <div class="preview-content">
-          <el-empty description="预览功能即将上线" :image-size="100" />
+          <div v-if="!currentFileUrl" class="empty-preview">
+            <el-empty description="暂无文件预览" :image-size="100" />
+          </div>
+          
+          <div v-else class="file-preview">
+            <!-- 图片预览 -->
+            <el-image 
+              v-if="fileType === 'image'" 
+              :src="currentFileUrl" 
+              fit="contain" 
+              class="preview-image"
+              :preview-src-list="[currentFileUrl]"
+            />
+            
+            <!-- PDF预览 -->
+            <iframe 
+              v-else-if="fileType === 'pdf'" 
+              :src="currentFileUrl" 
+              class="preview-iframe"
+            />
+            
+            <!-- Office文档预览（使用微软在线预览） -->
+            <iframe 
+              v-else-if="fileType === 'office'" 
+              :src="officePreviewUrl" 
+              class="preview-iframe"
+            />
+            
+            <!-- 文本文件预览 -->
+            <div v-else-if="fileType === 'text'" class="preview-text">
+              <pre>{{ textContent }}</pre>
+            </div>
+            
+            <!-- 代码文件预览（高亮显示） -->
+            <div v-else-if="fileType === 'code'" class="preview-code">
+              <pre><code ref="codeRef" class="hljs"></code></pre>
+            </div>
+            
+            <!-- 音频预览 -->
+            <div v-else-if="fileType === 'audio'" class="preview-audio">
+              <audio :src="currentFileUrl" controls class="audio-player" />
+            </div>
+            
+            <!-- 视频预览 -->
+            <div v-else-if="fileType === 'video'" class="preview-video">
+              <video :src="currentFileUrl" controls class="video-player" />
+            </div>
+            
+            <!-- 不支持预览的文件类型 -->
+            <div v-else class="download-only">
+              <el-empty description="该文件类型不支持在线预览" :image-size="80">
+                <el-button type="primary" @click="downloadFile">
+                  <el-icon><Download /></el-icon>
+                  下载文件
+                </el-button>
+              </el-empty>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -248,14 +336,16 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue'
-import { useRoute } from 'vue-router'
-import { ElMessage, ElMessageBox } from 'element-plus'
-import { View, Star, Edit, Delete, ChatDotRound, Operation, MagicStick } from '@element-plus/icons-vue'
-import { getKnowledgeDetailApi } from '@/api/knowledge'
-import { getKnowledgeWithCommentsApi, addCommentApi, updateCommentApi, deleteCommentApi } from '@/api/knowledgeComment'
-import { chatApi } from '@/api/aichat'
-import { useUserStore } from '@/store/user'
+import {computed, nextTick, onMounted, ref, watch} from 'vue'
+import {useRoute} from 'vue-router'
+import {ElMessage, ElMessageBox} from 'element-plus'
+import {ArrowDown, ChatDotRound, Download, MagicStick, Star, StarFilled, View} from '@element-plus/icons-vue'
+import {getKnowledgeDetailApi} from '@/api/knowledge'
+import {addCommentApi, deleteCommentApi, getKnowledgeWithCommentsApi, updateCommentApi} from '@/api/knowledgeComment'
+import {chatApi} from '@/api/aichat'
+import {useUserStore} from '@/store/user'
+import hljs from 'highlight.js'
+import 'highlight.js/styles/github-dark.css'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -276,6 +366,20 @@ const submittingComment = ref(false)
 const editingCommentId = ref(null)
 const editingContent = ref('')
 
+// 文件预览相关
+const fileUrls = ref([])
+const currentFileIndex = ref(0)
+const currentFileUrl = computed(() => fileUrls.value[currentFileIndex.value] || '')
+const fileType = ref('unknown')
+const textContent = ref('')
+const codeRef = ref(null)
+const officePreviewUrl = computed(() => {
+  if (fileType.value === 'office' && currentFileUrl.value) {
+    return `https://view.officeapps.live.com/op/view.aspx?src=${encodeURIComponent(currentFileUrl.value)}`
+  }
+  return ''
+})
+
 // AI 聊天
 const chatMessages = ref([])
 const chatQuestion = ref('')
@@ -293,6 +397,11 @@ const dialogWidth = ref('90%')
 const fabPosition = ref({ x: window.innerWidth - 76, y: window.innerHeight - 160 })
 const isDragging = ref(false)
 const dragStart = ref({ x: 0, y: 0 })
+
+// 收藏相关
+const isFavorited = ref(false)
+const favoriteCount = ref(0)
+const favoriteLoading = ref(false)
 
 // 悬浮球拖动
 const startDrag = (e) => {
@@ -382,8 +491,229 @@ const sortComments = () => { /* computed 会自动处理 */ }
 const loadKnowledgeDetail = async () => {
   const id = route.params.id || route.query.id
   if (!id) return
-  const res = await getKnowledgeDetailApi(id)
-  knowledgeBase.value = res.data || {}
+  
+  try {
+    // 重置状态
+    knowledgeBase.value = {}
+    fileUrls.value = []
+    currentFileIndex.value = 0
+    fileType.value = 'unknown'
+    textContent.value = ''
+    
+    const res = await getKnowledgeDetailApi(id)
+    knowledgeBase.value = res.data || {}
+    
+    // 加载文件URL列表并判断第一个文件类型
+    if (res.data.fileUrls && res.data.fileUrls.length > 0) {
+      fileUrls.value = res.data.fileUrls
+      currentFileIndex.value = 0
+      fileType.value = getFileType(currentFileUrl.value)
+      
+      // 如果是文本文件，尝试加载内容
+      if (fileType.value === 'text') {
+        await loadTextContent()
+      } else if (fileType.value === 'code') {
+        await loadCodeContent()
+      }
+    }
+    
+    // 加载收藏状态
+    await loadFavoriteStatus()
+  } catch (error) {
+    console.error('加载知识库详情失败:', error)
+    ElMessage.error('加载失败，请重试')
+  }
+}
+
+const getFileType = (url) => {
+  const ext = url.split('.').pop()?.toLowerCase()
+  if (!ext) return 'unknown'
+  
+  if (['jpg', 'png', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return 'image'
+  if (ext === 'pdf') return 'pdf'
+  if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) return 'office'
+  if (['txt', 'md', 'log', 'csv'].includes(ext)) return 'text'
+  if (['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return 'audio'
+  if (['mp4', 'webm', 'avi', 'mov'].includes(ext)) return 'video'
+  
+  // 代码文件类型
+  if ([
+    'js', 'ts', 'jsx', 'tsx', 'vue', 'java', 'py', 'go', 'rs', 'c', 'cpp', 'h', 'hpp',
+    'css', 'scss', 'less', 'html', 'xml', 'json', 'yaml', 'yml', 'toml', 'ini',
+    'sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'cmd',
+    'sql', 'php', 'rb', 'swift', 'kt', 'scala', 'r', 'dart', 'lua'
+  ].includes(ext)) return 'code'
+  
+  return 'download'
+}
+
+const loadTextContent = async () => {
+  try {
+    // 使用后端代理获取文件内容，解决 CORS 问题
+    const response = await fetch(`/api/file-proxy/fetch?fileUrl=${encodeURIComponent(currentFileUrl.value)}`)
+    if (!response.ok) {
+      throw new Error('获取文件失败')
+    }
+    textContent.value = await response.text()
+  } catch (error) {
+    console.error('加载文本内容失败:', error)
+    textContent.value = '加载失败，请下载文件查看'
+  }
+}
+
+// 加载代码文件并高亮
+const loadCodeContent = async () => {
+  try {
+    // 使用后端代理获取文件内容，解决 CORS 问题
+    const response = await fetch(`/api/file-proxy/fetch?fileUrl=${encodeURIComponent(currentFileUrl.value)}`)
+    if (!response.ok) {
+      throw new Error('获取文件失败')
+    }
+    const code = await response.text()
+    textContent.value = code
+    
+    // 使用 nextTick 确保 DOM 已更新
+    await nextTick(() => {
+      if (codeRef.value) {
+        codeRef.value.textContent = code
+        hljs.highlightElement(codeRef.value)
+      }
+    })
+  } catch (error) {
+    console.error('加载代码内容失败:', error)
+    textContent.value = '加载失败，请下载文件查看'
+  }
+}
+
+// 切换文件
+const switchFile = (index) => {
+  currentFileIndex.value = index
+  fileType.value = getFileType(currentFileUrl.value)
+  textContent.value = ''
+  
+  // 如果是文本文件，重新加载内容
+  if (fileType.value === 'text') {
+    loadTextContent()
+  } else if (fileType.value === 'code') {
+    loadCodeContent()
+  }
+}
+
+// 获取文件名
+const getFileName = (url) => {
+  if (!url) return '未知文件'
+  const parts = url.split('/')
+  const fileName = parts[parts.length - 1]
+  // 去除URL参数
+  return fileName.split('?')[0] || '未知文件'
+}
+
+// 下载文件
+const downloadFile = async () => {
+  if (!currentFileUrl.value) {
+    ElMessage.warning('文件地址不存在')
+    return
+  }
+  
+  try {
+    // 使用后端代理下载
+    const downloadUrl = `/api/file-proxy/download?fileUrl=${encodeURIComponent(currentFileUrl.value)}`
+    
+    // 创建隐藏a标签触发下载
+    const link = document.createElement('a')
+    link.href = downloadUrl
+    link.download = getFileName(currentFileUrl.value)
+    document.body.appendChild(link)
+    link.click()
+    document.body.removeChild(link)
+    
+    ElMessage.success('文件下载开始')
+  } catch (error) {
+    console.error('下载文件失败:', error)
+    ElMessage.error('下载失败，请重试')
+  }
+}
+
+// 获取收藏状态
+const loadFavoriteStatus = async () => {
+  const id = route.params.id || route.query.id
+  if (!id) return
+  
+  if (!userStore.token) {
+    isFavorited.value = false
+    favoriteCount.value = 0
+    return
+  }
+  
+  try {
+    const response = await fetch(`/api/favorite/status/${id}`, {
+      headers: {
+        'Authorization': `Bearer ${userStore.token}`
+      }
+    })
+    
+    const result = await response.json()
+    
+    if (result.code === 200 && result.data) {
+      // 后端返回的字段是 isFavorited 和 favoriteCount
+      isFavorited.value = result.data.isFavorited === true
+      favoriteCount.value = result.data.favoriteCount || 0
+    } else {
+      isFavorited.value = false
+      favoriteCount.value = 0
+    }
+  } catch (error) {
+    console.error('获取收藏状态失败:', error)
+    isFavorited.value = false
+    favoriteCount.value = 0
+  }
+}
+
+// 切换收藏状态
+const toggleFavorite = async () => {
+  // 防止重复点击
+  if (favoriteLoading.value) {
+    return
+  }
+  
+  if (!userStore.token) {
+    ElMessage.warning('请先登录')
+    return
+  }
+  
+  const id = route.params.id || route.query.id
+  if (!id) return
+  
+  favoriteLoading.value = true
+  const wasCollected = isFavorited.value
+  
+  try {
+    const url = wasCollected ? '/api/favorite/remove' : '/api/favorite/add'
+    
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${userStore.token}`
+      },
+      body: JSON.stringify({ kbId: parseInt(id) })
+    })
+    
+    const result = await response.json()
+    
+    if (result.code === 200) {
+      // 操作成功，重新加载收藏状态以确保一致性
+      await loadFavoriteStatus()
+      ElMessage.success(result.message || (wasCollected ? '取消收藏成功' : '收藏成功'))
+    } else {
+      ElMessage.error(result.message || '操作失败')
+    }
+  } catch (error) {
+    console.error('收藏操作失败:', error)
+    ElMessage.error('操作失败，请重试')
+  } finally {
+    favoriteLoading.value = false
+  }
 }
 
 const loadComments = async () => {
@@ -468,7 +798,9 @@ const sendChatMessage = async () => {
   try {
     const res = await chatApi({ question: q, kbId: route.params.id, enableWebSearch: enableWebSearch.value, enableThinking: enableThinking.value })
     chatMessages.value.push({ role: 'assistant', content: res.data.answer })
-    nextTick(() => { chatMessagesRef.value.scrollTop = chatMessagesRef.value.scrollHeight })
+    await nextTick(() => {
+      chatMessagesRef.value.scrollTop = chatMessagesRef.value.scrollHeight
+    })
   } finally { loadingChat.value = false }
 }
 
@@ -484,6 +816,16 @@ onMounted(() => {
   userStore.loadFromStorage()
   loadKnowledgeDetail()
   loadComments()
+})
+
+// 监听路由变化，重新加载数据
+watch(() => route.params.id, (newId, oldId) => {
+  if (newId && newId !== oldId) {
+    loadKnowledgeDetail()
+    loadComments()
+    // 清空AI聊天记录
+    chatMessages.value = []
+  }
 })
 </script>
 
@@ -531,6 +873,19 @@ onMounted(() => {
 }
 
 /* 知识库信息卡片 */
+.kb-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.kb-title-section {
+  flex: 1;
+  min-width: 0;
+}
+
 .kb-title {
   font-size: 1.75rem;
   font-weight: 700;
@@ -588,9 +943,27 @@ onMounted(() => {
   font-family: 'LXGW WenKai', sans-serif;
 }
 
+/* 收藏按钮区域（右上角） */
+.kb-actions {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
 /* 预览区域 */
 .preview-section {
-  min-height: 200px;
+  min-height: 600px;
+  display: flex;
+  flex-direction: column;
+}
+
+.preview-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+  margin-bottom: 1rem;
 }
 
 .preview-header h3 {
@@ -602,10 +975,147 @@ onMounted(() => {
 }
 
 .preview-content {
-  min-height: 150px;
+  flex: 1;
+  display: flex;
+  position: relative;
+  min-height: 500px;
+}
+
+.empty-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 文件预览样式 */
+.file-preview {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+.preview-image {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: 8px;
+  object-fit: contain;
+}
+
+.preview-iframe {
+  width: 100%;
+  height: 100%;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+}
+
+:deep(html.dark) .preview-iframe {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.preview-text {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.preview-text pre {
+  margin: 0;
+  padding: 1rem;
+  background: var(--el-bg-color);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  color: var(--text-main);
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  flex: 1;
+  min-height: 100%;
+}
+
+:deep(html.dark) .preview-text pre {
+  border-color: rgba(255, 255, 255, 0.08);
+}
+
+.preview-code {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.preview-code pre {
+  margin: 0;
+  background: #0d1117;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 8px;
+  flex: 1;
+  min-height: 100%;
+}
+
+.preview-code code {
+  display: block;
+  padding: 1rem;
+  font-size: 0.875rem;
+  line-height: 1.6;
+  font-family: 'Consolas', 'Monaco', 'Courier New', monospace;
+  color: #c9d1d9;
+  min-height: 100%;
+}
+
+:deep(html.dark) .preview-code pre {
+  border-color: rgba(255, 255, 255, 0.08);
+  background: #0d1117;
+}
+
+/* Highlight.js 样式调整 */
+.preview-code .hljs {
+  background: #0d1117 !important;
+  padding: 1rem !important;
+}
+
+.preview-audio,
+.preview-video {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  width: 100%;
+  height: 100%;
+}
+
+.audio-player {
+  width: 100%;
+  max-width: 600px;
+}
+
+.video-player {
+  width: 100%;
+  max-width: 800px;
+  max-height: 100%;
+  border-radius: 8px;
+}
+
+.download-only {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
 }
 
 /* 评论区域 */

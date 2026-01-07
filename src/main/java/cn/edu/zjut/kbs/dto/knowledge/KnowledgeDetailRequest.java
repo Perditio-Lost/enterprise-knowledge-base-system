@@ -5,6 +5,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.time.OffsetDateTime;
+import java.util.List;
 
 /**
  * 知识库详情 DTO
@@ -13,7 +14,7 @@ import java.time.OffsetDateTime;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class KnowledgeDetailDTO {
+public class KnowledgeDetailRequest {
     private Integer id;
     private String num;
     private String title;
@@ -25,4 +26,5 @@ public class KnowledgeDetailDTO {
     private OffsetDateTime updatedAt;
     private Integer views;
     private Integer favorites;
+    private List<String> fileUrls; // 文件URL列表
 }
