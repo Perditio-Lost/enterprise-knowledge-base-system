@@ -3,8 +3,11 @@ package cn.edu.zjut.kbs.controller;
 import cn.edu.zjut.kbs.common.Result;
 import cn.edu.zjut.kbs.dto.favorite.FavoriteRequest;
 import cn.edu.zjut.kbs.dto.favorite.FavoriteStatusResponse;
+import cn.edu.zjut.kbs.dto.knowledge.KnowledgeDetailRequest;
+import cn.edu.zjut.kbs.entity.Account;
 import cn.edu.zjut.kbs.entity.Favorite;
 import cn.edu.zjut.kbs.entity.KnowledgeBase;
+import cn.edu.zjut.kbs.repository.AccountRepository;
 import cn.edu.zjut.kbs.service.FavoriteService;
 import cn.edu.zjut.kbs.util.JwtUtil;
 import lombok.extern.slf4j.Slf4j;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * 收藏控制器
@@ -27,6 +31,9 @@ public class FavoriteController {
     
     @Autowired
     private JwtUtil jwtUtil;
+    
+    @Autowired
+    private AccountRepository accountRepository;
     
     /**
      * 添加收藏
@@ -107,7 +114,7 @@ public class FavoriteController {
      * 获取用户收藏列表
      */
     @GetMapping("/list")
-    public Result<List<KnowledgeBase>> getUserFavorites(HttpServletRequest httpRequest) {
+    public Result<List<KnowledgeDetailRequest>> getUserFavorites(HttpServletRequest httpRequest) {
         try {
             Integer userId = getUserIdFromToken(httpRequest);
             if (userId == null) {
@@ -119,14 +126,37 @@ public class FavoriteController {
             // 获取收藏列表
             List<Favorite> favorites = favoriteService.getUserFavorites(userId);
                 
-            // 获取知识库详情
-            List<KnowledgeBase> knowledgeBases = favorites.stream()
+            // 转换为 DTO，包含上传者用户名
+            List<KnowledgeDetailRequest> knowledgeList = favorites.stream()
                     .map(f -> f.getKnowledgeBase())
                     .filter(kb -> kb != null)
-                    .toList();
+                    .map(kb -> {
+                        KnowledgeDetailRequest dto = new KnowledgeDetailRequest();
+                        dto.setId(kb.getId());
+                        dto.setNum(kb.getNum());
+                        dto.setTitle(kb.getTitle());
+                        dto.setTags(kb.getTags());
+                        dto.setKeywords(kb.getKeywords());
+                        dto.setUploaderId(kb.getUploaderId());
+                        dto.setUploadedAt(kb.getUploadedAt());
+                        dto.setUpdatedAt(kb.getUpdatedAt());
+                        dto.setViews(kb.getViews());
+                        dto.setFavorites(kb.getFavorites());
+                        
+                        // 获取上传者用户名
+                        if (kb.getUploaderId() != null) {
+                            Account uploader = accountRepository.findById(kb.getUploaderId()).orElse(null);
+                            if (uploader != null) {
+                                dto.setUploader(uploader.getUsername());
+                            }
+                        }
+                        
+                        return dto;
+                    })
+                    .collect(Collectors.toList());
                 
-            log.info("返回收藏列表: userId={}, count={}", userId, knowledgeBases.size());
-            return Result.success(knowledgeBases);
+            log.info("返回收藏列表: userId={}, count={}", userId, knowledgeList.size());
+            return Result.success(knowledgeList);
         } catch (Exception e) {
             log.error("获取收藏列表失败: {}", e.getMessage(), e);
             return Result.error(e.getMessage());
