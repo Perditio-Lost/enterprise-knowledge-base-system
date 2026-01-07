@@ -156,9 +156,13 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
+import { useRouter } from 'vue-router'
 import { Search } from '@element-plus/icons-vue'
 import { search as searchAPI, advancedSearch, getAllTags } from '@/api/search'
 import { ElMessage, ElNotification } from 'element-plus'
+
+// 路由
+const router = useRouter()
 
 // 搜索相关数据
 const searchQuery = ref('')
@@ -345,10 +349,8 @@ const getTags = (result) => {
 // 查看结果
 const viewResult = (result) => {
   console.log('查看结果:', result)
-  // 这里可以跳转到详情页或打开预览
-  ElMessage.success('查看文档: ' + result.title)
-  // 实际项目中可以跳转到知识库详情页
-  // router.push(`/knowledge/${result.kbId}`)
+  // 跳转到知识库详情页
+  router.push(`/app/knowledge-detail/${result.kbId}`)
 }
 
 // 下载结果

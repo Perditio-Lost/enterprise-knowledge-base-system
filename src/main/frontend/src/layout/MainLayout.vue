@@ -368,7 +368,7 @@ onMounted(() => {
   /* 液态玻璃变量 (Light) */
   --glass-bg: rgba(255, 255, 255, 0.75);
   --glass-border: rgba(255, 255, 255, 0.6);
-  --glass-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+  --glass-shadow: 0 0 5px rgba(0, 0, 0, 0.1);
   --glass-blur: 12px;
 }
 
@@ -588,7 +588,7 @@ body {
 .layout-main {
   flex: 1; /* 宽度撑满剩余 */
   height: 100%; /* 高度撑满父容器 */
-  padding: 24px;
+  padding: 20px;
   box-sizing: border-box;
   overflow-y: auto;
   position: relative;

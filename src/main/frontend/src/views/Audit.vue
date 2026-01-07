@@ -28,9 +28,9 @@
         style="width: 100%"
         :empty-text="loading ? '加载中...' : '暂无待审核文件'"
       >
-        <el-table-column prop="num" label="编号" width="130" fixed="left" />
-        <el-table-column prop="title" label="标题" width="200" show-overflow-tooltip />
-        <el-table-column label="标签" width="180">
+        <el-table-column prop="num" label="编号" width="150"/>
+        <el-table-column prop="title" label="标题" width="120" show-overflow-tooltip />
+        <el-table-column label="标签" width="160">
           <template #default="{ row }">
             <div class="tags-cell">
               <el-tag 
@@ -45,15 +45,15 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column prop="keywords" label="关键字" width="160" show-overflow-tooltip />
-        <el-table-column prop="uploader" label="上传者" width="110" align="center" />
-        <el-table-column label="上传时间" width="160">
+        <el-table-column prop="keywords" label="关键字" width="160" show-overflow-tooltip align="center"/>
+        <el-table-column prop="uploader" label="上传者" width="100" align="center" />
+        <el-table-column label="上传时间" width="150" align="center">
           <template #default="{ row }">
             {{ formatDate(row.uploadedAt) }}
           </template>
         </el-table-column>
-        <el-table-column prop="originalFilename" label="文件名" width="200" show-overflow-tooltip />
-        <el-table-column label="操作" width="180" fixed="right" align="center">
+        <el-table-column prop="originalFilename" label="文件名" width="180" align="center" show-overflow-tooltip />
+        <el-table-column label="操作" width="180" align="center">
           <template #default="{ row }">
             <el-button
               size="small"
@@ -264,12 +264,14 @@ onMounted(() => {
 
 <style scoped>
 .audit-wrapper {
+  box-sizing: border-box;
   width: 100%;
   height: 100%;
   display: flex;
   flex-direction: column;
   gap: 20px;
   overflow: hidden;
+  padding: 5px;
 }
 
 /* 头部 */
@@ -387,6 +389,12 @@ onMounted(() => {
   border: 1px solid var(--glass-border);
   box-shadow: var(--glass-shadow);
   border-radius: 16px;
+  margin: 0 auto;
+
+  height: 90vh;        /* 对话框高度 90% 视口 */
+  max-height: 90vh;    /* 防止超出 */
+  display: flex;
+  flex-direction: column;
 }
 
 .preview-dialog :deep(.el-dialog__header) {
@@ -534,5 +542,16 @@ onMounted(() => {
     width: 95% !important;
     margin: 0 auto;
   }
+}
+
+/* 强制隐藏 Element Plus 自动产生的微小溢出 */
+.table-card :deep(.el-table__body-wrapper),
+.table-card :deep(.el-table__header-wrapper) {
+  width: 100% !important;
+}
+
+/* 如果是底部出现了白边导致的滚动条，这是因为 el-table 默认有高度计算 */
+.table-card :deep(.el-table__inner-wrapper::before) {
+  display: none !important; /* 移除表格底部的细线 */
 }
 </style>

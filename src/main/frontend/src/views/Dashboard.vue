@@ -68,7 +68,8 @@
 import { ref, onMounted, onUnmounted, nextTick } from 'vue'
 import * as echarts from 'echarts'
 import { Document, View, Star, Upload } from '@element-plus/icons-vue'
-import axios from 'axios'
+import request from '@/api/request'
+import { getPendingFilesDetailedApi } from '@/api/file'
 
 const tagChartRef = ref(null)
 const trendChartRef = ref(null)
@@ -88,8 +89,8 @@ const statsData = ref([
 
 const fetchData = async () => {
   try {
-    const res = await axios.get('/api/knowledge/list')
-    const list = res.data.data || []
+    const res = await request.get('/knowledge/list')
+    const list = res.data || []
 
     // 更新统计（使用数字格式化）
     statsData.value[0].value = formatNumber(list.length)
@@ -98,15 +99,10 @@ const fetchData = async () => {
     
     // 获取待审核数量
     try {
-      const pendingRes = await axios.get('/api/file/pending/detailed')
-      if (pendingRes.data && pendingRes.data.code === 200) {
-        const pendingCount = (pendingRes.data.data || []).length
-        statsData.value[3].value = formatNumber(pendingCount)
-        console.log('[Dashboard] 待审核数量:', pendingCount)
-      } else {
-        console.warn('[Dashboard] 获取待审核数据失败:', pendingRes.data)
-        statsData.value[3].value = '0'
-      }
+      const pendingRes = await getPendingFilesDetailedApi()
+      const pendingCount = (pendingRes.data || []).length
+      statsData.value[3].value = formatNumber(pendingCount)
+      console.log('[Dashboard] 待审核数量:', pendingCount)
     } catch (e) {
       console.error('[Dashboard] 获取待审核数据失败:', e)
       statsData.value[3].value = '-'

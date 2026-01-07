@@ -6,12 +6,13 @@ import Account from '@/views/Account.vue'
 import MainLayout from '@/layout/MainLayout.vue'
 // 主页面
 import Dashboard from '@/views/Dashboard.vue'
-import Upload from "@/views/Upload.vue";
-
-import ReviewManage from "@/views/ReviewManage.vue";
-import KnowledgeReview from "@/views/KnowledgeComment.vue";
-import Audit from "@/views/Audit.vue";
 import Search from "@/views/Search.vue";
+import Graph from "@/views/Graph.vue"
+import Upload from "@/views/Upload.vue";
+import ReviewManage from "@/views/ReviewManage.vue";
+import Audit from "@/views/Audit.vue";
+import AccountManage from "@/views/AccountManage.vue";
+import KnowledgeDetail from "@/views/KnowledgeDetail.vue";
 
 
 const router = createRouter({
@@ -55,8 +56,12 @@ const router = createRouter({
                     component: Dashboard
                 },
                 {
+                    path: '/app/search',
+                    component: Search
+                },
+                {
                     path: '/app/graph',
-                    component: Upload
+                    component: Graph
                 },
                 {
                     path: '/app/upload',
@@ -64,20 +69,19 @@ const router = createRouter({
                 },
                 {
                     path: '/app/audit',
-                    component: Audit,
-                },
-                {
-                    path: '/app/search',
-                    component: Search
+                    component: Audit
                 },
                 {
                     path: '/app/review-manage',
                     component: ReviewManage
                 },
-                
                 {
-                    path: '/app/knowledge-review',
-                    component: KnowledgeReview
+                    path: '/app/account-manage',
+                    component: AccountManage
+                },
+                {
+                    path: '/app/knowledge-detail/:id',
+                    component: KnowledgeDetail
                 },
 
                 // 后续功能页面全部加在这里

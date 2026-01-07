@@ -1,79 +1,87 @@
 <template>
   <div class="upload-container">
-    <div class="meta-form">
-      <div class="form-row">
-        <div class="row-label">标题</div>
-        <div class="row-content">
-          <el-input v-model="form.title" placeholder="输入知识标题" clearable />
-        </div>
+    <div class="upload-header">
+      <div class="header-content">
+        <h2>上传贡献</h2>
+        <p class="desc">上传文件贡献知识</p>
       </div>
+    </div>
+    <div class="glass-card">
+      <div class="meta-form">
+        <div class="form-row">
+          <div class="row-label">标题</div>
+          <div class="row-content">
+            <el-input v-model="form.title" placeholder="输入知识标题" clearable />
+          </div>
+        </div>
 
-      <div class="form-row">
-        <div class="row-label">标签</div>
-        <div class="row-content">
-          <div class="unified-input-style tag-box" @click="focusTagInput">
-            <div class="tags-wrapper">
-              <span v-for="(tag, index) in form.tags" :key="index" class="custom-tag">
-                {{ tag }}
-                <el-icon @click.stop="removeTag(index)"><Close /></el-icon>
-              </span>
-              <input
-                  ref="tagInputRef"
-                  v-model="tagInput"
-                  type="text"
-                  placeholder="回车添加标签"
-                  @keydown.enter.prevent="addTag"
-                  @keydown.backspace="handleTagBackspace"
-              />
+        <div class="form-row">
+          <div class="row-label">标签</div>
+          <div class="row-content">
+            <div class="unified-input-style tag-box" @click="focusTagInput">
+              <div class="tags-wrapper">
+                <span v-for="(tag, index) in form.tags" :key="index" class="custom-tag">
+                  {{ tag }}
+                  <el-icon @click.stop="removeTag(index)"><Close /></el-icon>
+                </span>
+                <input
+                    ref="tagInputRef"
+                    v-model="tagInput"
+                    type="text"
+                    placeholder="回车添加标签"
+                    @keydown.enter.prevent="addTag"
+                    @keydown.backspace="handleTagBackspace"
+                />
+              </div>
             </div>
           </div>
         </div>
-      </div>
 
-      <div class="form-row">
-        <div class="row-label">关键字</div>
-        <div class="row-content">
-          <el-input v-model="form.keywords" placeholder="使用空格隔开" clearable />
-        </div>
-      </div>
-    </div>
-
-    <div class="upload-main">
-      <el-upload
-          ref="uploadRef"
-          class="upload-area"
-          drag
-          action="#"
-          multiple
-          :auto-upload="false"
-          :on-change="handleFileChange"
-      >
-        <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
-        <div class="el-upload__text">将文件拖到此处，或 <em>点击上传</em></div>
-        <div class="el-upload__tip">支持的格式：TXT、PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、HTML、HTM、XML、MD 等</div>
-      </el-upload>
-
-      <div v-if="fileList.length > 0" class="progress-list">
-        <div v-for="file in fileList" :key="file.uid" class="progress-item">
-          <div class="file-meta">
-            <span class="file-name">{{ file.name }}</span>
-            <span class="file-status">{{ file.percentage === 100 ? '已就绪' : '等待上传' }}</span>
+        <div class="form-row">
+          <div class="row-label">关键字</div>
+          <div class="row-content">
+            <el-input v-model="form.keywords" placeholder="使用空格隔开" clearable />
           </div>
-          <el-progress :percentage="file.percentage || 0" :stroke-width="3" :show-text="false" color="#2563EB" />
         </div>
       </div>
-    </div>
 
-    <div class="footer-actions">
-      <el-button class="cancel-btn" @click="handleCancel">取消上传</el-button>
-      <el-button class="upload-btn" @click="submitUpload">开始上传</el-button>
+      <div class="upload-main">
+        <el-upload
+            ref="uploadRef"
+            class="upload-area"
+            drag
+            action="#"
+            multiple
+            :auto-upload="false"
+            :on-change="handleFileChange"
+        >
+          <el-icon class="el-icon--upload"><UploadFilled /></el-icon>
+          <div class="el-upload__text">将文件拖到此处，或 <em>点击上传</em></div>
+          <div class="el-upload__tip">支持的格式：TXT、PDF、DOC、DOCX、XLS、XLSX、PPT、PPTX、HTML、HTM、XML、MD 等</div>
+        </el-upload>
+
+        <div v-if="fileList.length > 0" class="progress-list">
+          <div v-for="file in fileList" :key="file.uid" class="progress-item">
+            <div class="file-meta">
+              <span class="file-name">{{ file.name }}</span>
+              <span class="file-status">{{ file.percentage === 100 ? '已就绪' : '等待上传' }}</span>
+            </div>
+            <el-progress :percentage="file.percentage || 0" :stroke-width="3" :show-text="false" color="#2563EB" />
+          </div>
+        </div>
+      </div>
+
+      <div class="footer-actions">
+        <el-button class="cancel-btn" @click="handleCancel">取消上传</el-button>
+        <el-button class="upload-btn" @click="submitUpload">开始上传</el-button>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { ref, reactive } from 'vue'
-import { Close, UploadFilled } from '@element-plus/icons-vue'
+import {Close, Refresh, UploadFilled} from '@element-plus/icons-vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { uploadFile } from '@/api/file'
 import { useUserStore } from '@/store/user'
@@ -219,11 +227,15 @@ const handleCancel = () => {
   --input-bg: var(--glass-bg);
   --input-border: color-mix(in srgb, var(--text-sub), transparent 70%);
 
+  margin: 0 auto;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
   display: flex;
   flex-direction: column;
-  gap: 32px;
-  max-width: 800px;
-  margin: 0 auto;
+  gap: 20px;
+  overflow-y: auto;
+  padding: 5px;
 }
 
 html.dark .upload-container {
@@ -232,15 +244,15 @@ html.dark .upload-container {
 }
 
 /* 2. 字体强制应用 */
-:deep(input),
-:deep(.el-input__inner),
+.glass-card:deep(input),
+.glass-card:deep(.el-input__inner),
 .tag-box input,
 .row-label,
 .upload-btn {
   font-family: 'LXGW WenKai', sans-serif !important;
 }
 
-:deep(input)::placeholder,
+.glass-card:deep(input)::placeholder,
 .tag-box input::placeholder {
   font-family: 'LXGW WenKai', sans-serif !important;
   color: var(--text-sub);
@@ -261,7 +273,7 @@ html.dark .upload-container {
   transition: all 0.2s ease;
 }
 
-:deep(.el-input__wrapper.is-focus),
+.glass-card:deep(.el-input__wrapper.is-focus),
 .unified-input-style:focus-within {
   border-color: var(--primary) !important;
   border-width: 1.5px !important;
@@ -320,10 +332,12 @@ html.dark .upload-container {
 .row-content { flex: 1; margin-right: 2rem;}
 
 /* 6. 上传区 */
-:deep(.el-upload-dragger) {
+.glass-card:deep(.el-upload-dragger) {
   background: transparent;
   border: 2px dashed var(--input-border);
   border-radius: 12px;
+  font-family: 'LXGW WenKai', sans-serif !important;
+  margin: 40px;
 }
 
 /* 进度列表容器：增加间距，防止紧贴上传区 */
@@ -385,17 +399,17 @@ html.dark .upload-container {
 }
 
 /* 进度条动画微调 */
-:deep(.el-progress-bar__outer) {
+.glass-card:deep(.el-progress-bar__outer) {
   background-color: rgba(0, 0, 0, 0.05) !important;
   overflow: hidden;
 }
 
-html.dark :deep(.el-progress-bar__outer) {
+html.dark .glass-card:deep(.el-progress-bar__outer) {
   background-color: rgba(255, 255, 255, 0.1) !important;
 }
 
 /* 进度条本身的圆角，配合整体的沉稳感 */
-:deep(.el-progress-bar__inner) {
+.glass-card:deep(.el-progress-bar__inner) {
   transition: width 0.3s ease-in-out;
   border-radius: 2px;
 }
@@ -458,6 +472,42 @@ html.dark .cancel-btn:hover {
   background: rgba(255, 255, 255, 0.05) !important;
 }
 
+.upload-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+/* 玻璃卡片 */
+.glass-card {
+  background: var(--glass-bg);
+  backdrop-filter: blur(var(--glass-blur));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--glass-shadow);
+  border-radius: 16px;
+  transition: all 0.3s ease;
+  padding: 40px;
+  flex: 1;
+}
+
+.header-content h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+.header-content .desc {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+  color: var(--text-sub);
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+
 /* 响应式调整 */
 @media (max-width: 768px) {
   .footer-placeholder { display: none; }
@@ -467,7 +517,12 @@ html.dark .cancel-btn:hover {
   }
   .upload-btn { width: 50% !important; margin: 0 auto;}
   .cancel-btn { width: 50% !important; margin: 0 auto;}
+  .upload-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
 }
 
-:deep(.el-upload-list) { display: none; }
+.glass-card:deep(.el-upload-list) { display: none; }
 </style>
