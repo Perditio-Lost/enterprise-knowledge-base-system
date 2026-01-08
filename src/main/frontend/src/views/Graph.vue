@@ -1,396 +1,837 @@
 <template>
-  <div class="graph-container">
-    <div class="toolbar">
-      <div v-if="isEditMode" class="mode-indicator">
-        正在编辑节点: {{ editingNodeId }} (拖拽以连接 Tag)
-        <button @click="exitEditMode">退出编辑</button>
+  <div class="graph-page">
+    <!-- 页面头部 -->
+    <div class="graph-header">
+      <div class="header-content">
+        <h2>KBS 知识思维导图</h2>
+        <p class="desc">可视化展示知识结构，拖拽节点更改分类</p>
       </div>
-      <div v-else>双击节点进入编辑模式 | 双击连线删除 | 点击Tag高亮</div>
+      <div class="header-actions">
+        <el-button type="primary" :icon="Plus" @click="showAddTagDialog" size="default">
+          新建标签
+        </el-button>
+        <el-button :icon="Refresh" @click="loadData" size="default">
+          刷新
+        </el-button>
+      </div>
     </div>
 
-    <div ref="mountNode" class="g6-canvas"></div>
+    <!-- 主体区域 -->
+    <div class="graph-main glass-card">
+      <!-- G6 画布 -->
+      <div ref="mountNode" class="g6-canvas" v-loading="loading"></div>
+      
+      <!-- 提示信息 -->
+      <div class="graph-tips">
+        <el-text size="small" type="info">
+          <el-icon><InfoFilled /></el-icon>
+          拖拽节点添加连接 | 双击边删除连接 | 点击知识查看详情 | 双击 Tag 删除 | 右键 Tag 创建子标签
+        </el-text>
+      </div>
+    </div>
+
+    <!-- 新建标签对话框 -->
+    <el-dialog
+      v-model="addTagDialogVisible"
+      title="新建标签"
+      width="400px"
+    >
+      <el-form :model="tagForm" label-width="80px">
+        <el-form-item label="标签名称">
+          <el-input v-model="tagForm.name" placeholder="请输入标签名称" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addTagDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleCreateTag">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 新建子标签对话框 -->
+    <el-dialog
+      v-model="addChildTagDialogVisible"
+      title="新建子标签"
+      width="400px"
+    >
+      <el-form :model="childTagForm" label-width="80px">
+        <el-form-item label="父标签">
+          <el-input v-model="childTagForm.parentTag" disabled />
+        </el-form-item>
+        <el-form-item label="子标签">
+          <el-input v-model="childTagForm.name" placeholder="请输入子标签名称" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="addChildTagDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="handleCreateChildTag">确定</el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
-<script setup lang="ts">
-import { onMounted, ref, onUnmounted } from 'vue';
-import G6, { Graph, INode, IEdge, IG6GraphEvent } from '@antv/g6';
+<script setup>
+import { onMounted, ref, onUnmounted } from 'vue'
+import { useRouter } from 'vue-router'
+import G6 from '@antv/g6'
+import { Plus, Refresh, InfoFilled, Delete } from '@element-plus/icons-vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getMindmapData, updateKnowledgeTag, addKnowledgeTag, removeKnowledgeTag, createTag, createChildTag, deleteTag } from '@/api/graph'
 
-// --- 1. 模拟数据 (基于你的 SQL 结构) ---
-const mockData = {
-  nodes: [
-    // Tags (type='Tag')
-    { id: '1', label: '后端开发', type: 'Tag' },
-    { id: '2', label: '数据库', type: 'Tag' },
-    { id: '3', label: '前端技术', type: 'Tag' },
-    // Nodes (type='Node')
-    { id: '101', label: 'PostgreSQL 优化', type: 'Node' },
-    { id: '102', label: 'Vue3 原理', type: 'Node' },
-    { id: '103', label: 'G6 可视化', type: 'Node' },
-    { id: '104', label: 'Redis 缓存', type: 'Node' },
-    { id: '105', label: 'Docker 部署', type: 'Node' },
-  ],
-  lines: [
-    // nodeup 必须是 Tag
-    { id: 'l1', nodeup: '1', nodedown: '101' },
-    { id: 'l2', nodeup: '2', nodedown: '101' },
-    { id: 'l3', nodeup: '3', nodedown: '102' },
-    { id: 'l4', nodeup: '3', nodedown: '103' },
-    { id: 'l5', nodeup: '2', nodedown: '104' },
-    { id: 'l6', nodeup: '1', nodedown: '105' },
-  ]
-};
+// ==================== 路由 ====================
+const router = useRouter()
 
-// --- 2. 状态定义 ---
-const mountNode = ref<HTMLElement | null>(null);
-let graph: Graph | null = null;
-const isEditMode = ref(false);
-const editingNodeId = ref<string | null>(null);
-let guideEdge: IEdge | null = null; // 虚线引导线
-let nearestTagNode: INode | null = null; // 最近的 Tag 节点
+// ==================== 响应式数据 ====================
+const mountNode = ref(null)
+const loading = ref(false)
+const addTagDialogVisible = ref(false)
+const addChildTagDialogVisible = ref(false)
+const tagForm = ref({
+  name: ''
+})
+const childTagForm = ref({
+  parentTag: '',
+  name: ''
+})
 
-// --- 3. 初始化图谱 ---
-const initGraph = () => {
-  if (!mountNode.value) return;
+let graph = null
+let guideEdge = null // 虚线引导线
+let nearestTagNode = null // 最近的 Tag 节点
+let isDragging = false
+let draggedNode = null
 
-  const width = mountNode.value.scrollWidth;
-  const height = mountNode.value.scrollHeight || 600;
+// ==================== 加载数据 ====================
+const loadData = async () => {
+  loading.value = true
+  try {
+    const response = await getMindmapData()
+    if (response.code === 200) {
+      initGraph(response.data)
+    } else {
+      ElMessage.error(response.message || '加载数据失败')
+    }
+  } catch (error) {
+    console.error('加载思维导图数据失败:', error)
+    ElMessage.error('加载失败')
+  } finally {
+    loading.value = false
+  }
+}
 
-  // 转换数据格式为 G6 格式
-  const data = {
-    nodes: mockData.nodes.map(n => ({
+// ==================== 初始化图谱 ====================
+const initGraph = (data) => {
+  if (!mountNode.value) return
+
+  // 销毁旧图
+  if (graph) {
+    graph.destroy()
+  }
+
+  const width = mountNode.value.scrollWidth
+  const height = mountNode.value.scrollHeight || 600
+
+  // 转换数据格式
+  const graphData = {
+    nodes: data.nodes.map(n => ({
       id: n.id,
       label: n.label,
-      dataType: n.type, // 自定义属性，用于判断 Tag/Node
-      // 样式配置：Tag 更大更显眼
-      size: n.type === 'Tag' ? 50 : 30,
-      style: {
-        fill: n.type === 'Tag' ? '#4b3ca8' : '#2b2b2b',
-        stroke: n.type === 'Tag' ? '#7c66d9' : '#555',
-        lineWidth: n.type === 'Tag' ? 2 : 1,
-      },
+      nodeType: n.type,
+      knowledgeId: n.knowledgeId,
+      style: getNodeStyle(n.type),
       labelCfg: {
         style: {
-          fill: '#ccc',
-          fontSize: n.type === 'Tag' ? 14 : 12,
+          fill: '#fff',
+          fontSize: n.type === 'root' ? 16 : n.type === 'tag' ? 14 : 12,
+          fontWeight: n.type === 'root' ? 'bold' : 'normal',
+          fontFamily: 'LXGW WenKai, sans-serif'
+        }
+      },
+      // 启用动画
+      stateStyles: {
+        hover: {
+          fill: n.type === 'root' ? '#66b1ff' : n.type === 'tag' ? '#85ce61' : '#f6ba2d',
+          lineWidth: 3,
+          shadowColor: 'rgba(0, 0, 0, 0.3)',
+          shadowBlur: 10
+        },
+        active: {
+          fill: n.type === 'root' ? '#409eff' : n.type === 'tag' ? '#67c23a' : '#e6a23c',
+          lineWidth: 4,
+          shadowColor: 'rgba(0, 0, 0, 0.5)',
+          shadowBlur: 15
         }
       }
     })),
-    edges: mockData.lines.map(l => ({
-      id: l.id,
-      source: l.nodeup,
-      target: l.nodedown,
+    edges: data.edges.map(e => ({
+      source: e.source,
+      target: e.target,
       style: {
-        stroke: '#555',
-        endArrow: true, // 有向图箭头
+        stroke: '#c0c4cc',
+        lineWidth: 2,
+        endArrow: {
+          path: G6.Arrow.triangle(8, 10, 0),
+          fill: '#c0c4cc'
+        },
+        opacity: 0.6
+      },
+      // 边的状态样式
+      stateStyles: {
+        hover: {
+          stroke: '#409eff',
+          lineWidth: 3,
+          opacity: 1
+        }
       }
     }))
-  };
+  }
 
-  graph = new G6.Graph({
+  graph = new G6.TreeGraph({
     container: mountNode.value,
     width,
     height,
     modes: {
-      default: ['drag-canvas', 'zoom-canvas', 'drag-node'],
-      edit: ['drag-canvas', 'zoom-canvas'], // 编辑模式下手动控制节点拖拽
+      default: [
+        'drag-canvas',
+        'zoom-canvas',
+        {
+          type: 'drag-node',
+          enableDelegate: true,
+          delegateStyle: {
+            fillOpacity: 0.3,
+            fill: '#409eff',
+            stroke: '#409eff',
+            strokeOpacity: 0.8,
+            lineWidth: 2
+          },
+          shouldBegin: (e) => {
+            // 允许拖拽所有节点（除了根节点）
+            const model = e.item.getModel()
+            return model.nodeType !== 'root'
+          }
+        }
+      ]
     },
     layout: {
-      type: 'gForce', // 强力导向布局，不仅有斥力还有重力
-      preventOverlap: true,
-      nodeSize: 40,
-      linkDistance: 150,
-      nodeStrength: 1000,
-      edgeStrength: 200,
+      type: 'mindmap',
+      direction: 'H',
+      getHeight: () => 32,
+      getWidth: (node) => {
+        // 根据节点类型动态调整宽度
+        return node.nodeType === 'root' ? 150 : node.nodeType === 'tag' ? 120 : 100
+      },
+      getVGap: () => 20,
+      getHGap: () => 120,
+      getSide: () => 'right'
     },
     defaultNode: {
-      type: 'circle',
+      type: 'rect',
+      size: [120, 40],
+      style: {
+        radius: 10,
+        cursor: 'pointer'
+      },
+      // 节点文字超长省略
+      labelCfg: {
+        style: {
+          cursor: 'pointer'
+        }
+      }
     },
     defaultEdge: {
-      type: 'line', // 或者 'quadratic' 曲线
+      type: 'cubic-horizontal',
       style: {
-        stroke: '#777',
-        lineWidth: 1
+        radius: 20
+      }
+    },
+    // 启用动画
+    animate: true,
+    animateCfg: {
+      duration: 500,
+      easing: 'easeCubic'
+    }
+  })
+
+  // 转换为树形结构
+  const treeData = convertToTree(graphData)
+  graph.data(treeData)
+  graph.render()
+  graph.fitView(20)
+
+  bindEvents()
+}
+
+// ==================== 获取节点样式 ====================
+const getNodeStyle = (type) => {
+  switch (type) {
+    case 'root':
+      return {
+        fill: '#409eff',
+        stroke: '#409eff',
+        lineWidth: 3,
+        shadowColor: 'rgba(64, 158, 255, 0.3)',
+        shadowBlur: 10,
+        cursor: 'default'
+      }
+    case 'tag':
+      return {
+        fill: '#67c23a',
+        stroke: '#67c23a',
+        lineWidth: 2,
+        shadowColor: 'rgba(103, 194, 58, 0.2)',
+        shadowBlur: 8,
+        cursor: 'pointer'
+      }
+    case 'knowledge':
+      return {
+        fill: '#e6a23c',
+        stroke: '#e6a23c',
+        lineWidth: 1,
+        shadowColor: 'rgba(230, 162, 60, 0.2)',
+        shadowBlur: 6,
+        cursor: 'move'
+      }
+    default:
+      return {
+        fill: '#909399',
+        stroke: '#909399',
+        lineWidth: 1,
+        cursor: 'pointer'
+      }
+  }
+}
+
+// ==================== 转换为树形结构 ====================
+const convertToTree = (graphData) => {
+  const nodesMap = new Map()
+  
+  // 创建所有节点的副本（避免引用问题）
+  graphData.nodes.forEach(node => {
+    nodesMap.set(node.id, {
+      ...node,
+      children: []
+    })
+  })
+  
+  // 获取根节点
+  const rootNode = nodesMap.get('root')
+  if (!rootNode) {
+    console.error('没有找到根节点')
+    return { id: 'root', label: 'KBS', children: [] }
+  }
+
+  // 建立父子关系
+  graphData.edges.forEach(edge => {
+    const parent = nodesMap.get(edge.source)
+    const child = nodesMap.get(edge.target)
+    if (parent && child) {
+      parent.children.push(child)
+    }
+  })
+
+  return rootNode
+}
+
+// ==================== 事件绑定 ====================
+const bindEvents = () => {
+  if (!graph) return
+
+  // 鼠标悬停效果
+  graph.on('node:mouseenter', (e) => {
+    const node = e.item
+    graph.setItemState(node, 'hover', true)
+  })
+
+  graph.on('node:mouseleave', (e) => {
+    const node = e.item
+    graph.setItemState(node, 'hover', false)
+  })
+
+  graph.on('edge:mouseenter', (e) => {
+    const edge = e.item
+    graph.setItemState(edge, 'hover', true)
+  })
+
+  graph.on('edge:mouseleave', (e) => {
+    const edge = e.item
+    graph.setItemState(edge, 'hover', false)
+  })
+
+  // 点击知识节点跳转详情
+  graph.on('node:click', (e) => {
+    const node = e.item
+    const model = node.getModel()
+    
+    if (model.nodeType === 'knowledge' && model.knowledgeId) {
+      graph.setItemState(node, 'active', true)
+      setTimeout(() => {
+        graph.setItemState(node, 'active', false)
+      }, 300)
+      router.push(`/app/knowledge-detail/${model.knowledgeId}`)
+    }
+  })
+
+  // Tag 节点双击删除
+  graph.on('node:dblclick', async (e) => {
+    const node = e.item
+    const model = node.getModel()
+    
+    if (model.nodeType === 'tag') {
+      const tagName = model.label
+      try {
+        await ElMessageBox.confirm(
+          `确定要删除标签 "${tagName}" 吗？该标签将从所有知识中移除！`,
+          '删除标签',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        )
+        
+        const response = await deleteTag(tagName)
+        if (response.code === 200) {
+          ElMessage.success('标签删除成功')
+          setTimeout(() => {
+            loadData()
+          }, 300)
+        } else {
+          ElMessage.error(response.message || '删除失败')
+        }
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('删除标签失败:', error)
+          ElMessage.error('删除失败')
+        }
       }
     }
-  });
+  })
 
-  graph.data(data);
-  graph.render();
-
-  bindEvents();
-};
-
-// --- 4. 事件绑定与交互逻辑 ---
-const bindEvents = () => {
-  if (!graph) return;
-
-  // 4.1 点击 Tag 高亮相连节点
-  graph.on('node:click', (e: IG6GraphEvent) => {
-    if (isEditMode.value) return; // 编辑模式下禁用
-
-    const node = e.item as INode;
-    const model = node.getModel();
-
-    // 重置所有状态
-    graph?.getNodes().forEach(n => {
-      graph?.clearItemStates(n, 'active');
-      graph?.clearItemStates(n, 'inactive');
-    });
-    graph?.getEdges().forEach(edge => {
-      graph?.clearItemStates(edge, 'active');
-      graph?.clearItemStates(edge, 'inactive');
-    });
-
-    if (model.dataType === 'Tag') {
-      // 设置当前 Tag 为 active
-      graph?.setItemState(node, 'active', true);
-
-      // 找到所有连接的边和邻居
-      const edges = node.getEdges();
-      edges.forEach(edge => {
-        graph?.setItemState(edge, 'active', true);
-        const source = edge.getSource();
-        const target = edge.getTarget();
-        if (source.getID() === node.getID()) {
-          graph?.setItemState(target, 'active', true);
+  // 边双击删除连接
+  graph.on('edge:dblclick', async (e) => {
+    const edge = e.item
+    const model = edge.getModel()
+    const sourceNode = graph.findById(model.source)
+    const targetNode = graph.findById(model.target)
+    
+    if (!sourceNode || !targetNode) return
+    
+    const sourceModel = sourceNode.getModel()
+    const targetModel = targetNode.getModel()
+    
+    // 只允许删除 Tag -> 知识 的连接
+    if (sourceModel.nodeType === 'tag' && targetModel.nodeType === 'knowledge') {
+      const tagName = sourceModel.label
+      const knowledgeName = targetModel.label
+      const knowledgeId = targetModel.knowledgeId
+      
+      try {
+        await ElMessageBox.confirm(
+          `确定要从 "${knowledgeName}" 中移除标签 "${tagName}" 吗？`,
+          '移除标签',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'warning'
+          }
+        )
+        
+        const response = await removeKnowledgeTag(knowledgeId, tagName)
+        if (response.code === 200) {
+          ElMessage.success('标签移除成功')
+          setTimeout(() => {
+            loadData()
+          }, 300)
         } else {
-          graph?.setItemState(source, 'active', true);
+          ElMessage.error(response.message || '移除失败')
         }
-      });
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('移除标签失败:', error)
+          ElMessage.error('移除失败')
+        }
+      }
     }
-  });
+  })
 
-  // 4.2 双击线删除
-  graph.on('edge:dblclick', (e: IG6GraphEvent) => {
-    const edge = e.item as IEdge;
-    const confirmDelete = confirm('确定要删除这条连线吗？');
-    if (confirmDelete && graph) {
-      graph.removeItem(edge);
+  // Tag 节点右键点击 - 创建子标签
+  graph.on('node:contextmenu', (e) => {
+    e.preventDefault()
+    const node = e.item
+    const model = node.getModel()
+    
+    if (model.nodeType === 'tag') {
+      const tagName = model.label
+      childTagForm.value.parentTag = tagName
+      childTagForm.value.name = ''
+      addChildTagDialogVisible.value = true
     }
-  });
+  })
 
-  // 4.3 双击节点进入修改模式
-  graph.on('node:dblclick', (e: IG6GraphEvent) => {
-    const node = e.item as INode;
-    enterEditMode(node);
-  });
+  // 拖拽开始
+  graph.on('node:dragstart', (e) => {
+    const node = e.item
+    const model = node.getModel()
+    
+    if (model.nodeType === 'root') {
+      return
+    }
+    
+    isDragging = true
+    draggedNode = node
+    graph.setItemState(node, 'active', true)
+  })
 
-  // 4.4 编辑模式下的拖拽逻辑 (手动实现)
-  let isDragging = false;
+  // 拖拽中
+  graph.on('node:drag', (e) => {
+    if (!isDragging || !draggedNode) return
+    
+    const point = graph.getPointByClient(e.clientX, e.clientY)
+    findNearestTagAndDrawGuide(draggedNode, point.x, point.y)
+  })
 
-  graph.on('node:dragstart', (e: IG6GraphEvent) => {
-    if (!isEditMode.value) return;
-    const node = e.item as INode;
-    if (node.getID() !== editingNodeId.value) return; // 只能拖拽正在编辑的节点
-    isDragging = true;
-  });
+  // 拖拽结束 - 添加连接（不断开原有连接）
+  graph.on('node:dragend', async (e) => {
+    if (!isDragging || !draggedNode) return
+    
+    isDragging = false
+    const node = e.item
+    const model = node.getModel()
+    graph.setItemState(node, 'active', false)
 
-  graph.on('node:drag', (e: IG6GraphEvent) => {
-    if (!isEditMode.value || !isDragging || !graph) return;
-    const node = e.item as INode;
-    const model = node.getModel();
-
-    // 更新节点位置
-    model.x = e.x;
-    model.y = e.y;
-    node.updatePosition({ x: e.x, y: e.y });
-
-    // 寻找最近的 Tag 节点
-    findNearestTagAndDrawGuide(node);
-  });
-
-  graph.on('node:dragend', (e: IG6GraphEvent) => {
-    if (!isEditMode.value || !isDragging) return;
-    isDragging = false;
-
-    // 如果有找到最近的 Tag，弹出确认框
-    if (nearestTagNode && graph) {
-      const tagModel = nearestTagNode.getModel();
-      const nodeModel = (e.item as INode).getModel();
-
-      // 检查是否已经存在连接 (避免重复边)
-      const existingEdges = (e.item as INode).getEdges();
-      const hasConnection = existingEdges.some(edge => {
-        return edge.getSource().getID() === tagModel.id && edge.getTarget().getID() === nodeModel.id;
-      });
-
-      if (!hasConnection) {
-        const confirmConnect = confirm(`是否将 "${nodeModel.label}" 连接到 Tag: "${tagModel.label}"?`);
-        if (confirmConnect) {
-          graph.addItem('edge', {
-            source: tagModel.id,
-            target: nodeModel.id,
-            style: { stroke: '#555', endArrow: true }
-          });
+    // 如果找到最近的 Tag 且是知识节点
+    if (nearestTagNode && model.nodeType === 'knowledge') {
+      const tagModel = nearestTagNode.getModel()
+      const tagName = tagModel.label
+      
+      try {
+        await ElMessageBox.confirm(
+          `确定将 "${model.label}" 添加到标签 "${tagName}" 吗？`,
+          '添加标签',
+          {
+            confirmButtonText: '确定',
+            cancelButtonText: '取消',
+            type: 'info'
+          }
+        )
+        
+        // 添加标签（不删除原有标签）
+        const response = await addKnowledgeTag(model.knowledgeId, tagName)
+        if (response.code === 200) {
+          ElMessage.success('标签添加成功')
+          setTimeout(() => {
+            loadData()
+          }, 300)
+        } else {
+          ElMessage.error(response.message || '添加失败')
+        }
+      } catch (error) {
+        if (error !== 'cancel') {
+          console.error('添加标签失败:', error)
+          ElMessage.error('添加失败')
         }
       }
     }
 
     // 清除引导线
     if (guideEdge && graph) {
-      graph.removeItem(guideEdge);
-      guideEdge = null;
-      nearestTagNode = null;
+      graph.removeItem(guideEdge)
+      guideEdge = null
+      nearestTagNode = null
     }
-  });
-};
+    
+    draggedNode = null
+  })
+}
 
-// --- 5. 辅助逻辑 ---
+// ==================== 寻找最近的 Tag 并绘制引导线 ====================
+const findNearestTagAndDrawGuide = (currentNode, x, y) => {
+  if (!graph) return
+  
+  const nodes = graph.getNodes()
+  const currentModel = currentNode.getModel()
 
-const enterEditMode = (node: INode) => {
-  if (!graph) return;
-  isEditMode.value = true;
-  editingNodeId.value = node.getID();
-
-  // 锁定其他节点 (通过设置 fx, fy 固定位置，或者 simply 不响应 drag)
-  graph.getNodes().forEach(n => {
-    if (n.getID() !== node.getID()) {
-      const model = n.getModel();
-      // 在力导向图中，设置 fx/fy 可以固定节点
-      model.fx = model.x;
-      model.fy = model.y;
-
-      // 视觉上变暗
-      graph?.updateItem(n, {
-        style: { opacity: 0.3 }
-      });
-    } else {
-      // 当前节点高亮
-      graph?.updateItem(n, {
-        style: { stroke: '#ff0000', lineWidth: 3 }
-      });
-    }
-  });
-
-  // 切换图模式，禁用默认的 drag-node，使用我们在事件里手写的 drag 逻辑
-  graph.setMode('edit');
-};
-
-const exitEditMode = () => {
-  if (!graph) return;
-  isEditMode.value = false;
-  editingNodeId.value = null;
-
-  // 恢复所有节点
-  graph.getNodes().forEach(n => {
-    const model = n.getModel();
-    // 解锁位置
-    model.fx = null;
-    model.fy = null;
-
-    // 恢复样式
-    graph?.updateItem(n, {
-      style: {
-        opacity: 1,
-        lineWidth: model.dataType === 'Tag' ? 2 : 1,
-        stroke: model.dataType === 'Tag' ? '#7c66d9' : '#555',
-      }
-    });
-  });
-
-  graph.setMode('default');
-};
-
-const findNearestTagAndDrawGuide = (currentNode: INode) => {
-  if (!graph) return;
-  const nodes = graph.getNodes();
-  const currentModel = currentNode.getModel();
-
-  let minDistance = Infinity;
-  let tempNearest: INode | null = null;
+  let minDistance = Infinity
+  let tempNearest = null
 
   nodes.forEach(n => {
-    const model = n.getModel();
-    // 只寻找 Tag 类型的节点，且不是自己
-    if (model.dataType === 'Tag' && n.getID() !== currentModel.id) {
+    const model = n.getModel()
+    // 只寻找 Tag 类型的节点
+    if (model.nodeType === 'tag') {
       const dist = Math.sqrt(
-          Math.pow((model.x as number) - (currentModel.x as number), 2) +
-          Math.pow((model.y as number) - (currentModel.y as number), 2)
-      );
+        Math.pow(model.x - x, 2) + Math.pow(model.y - y, 2)
+      )
       if (dist < minDistance) {
-        minDistance = dist;
-        tempNearest = n;
+        minDistance = dist
+        tempNearest = n
       }
     }
-  });
+  })
 
-  // 如果距离小于一定阈值 (比如 200)，显示虚线
+  // 如果距离小于 200，显示虚线（增大吸附范围）
   if (tempNearest && minDistance < 200) {
-    nearestTagNode = tempNearest;
-    const tagModel = tempNearest.getModel();
+    nearestTagNode = tempNearest
+    const tagModel = tempNearest.getModel()
+
+    // 给最近的 Tag 添加高亮状态
+    graph.getNodes().forEach(n => {
+      if (n.getModel().nodeType === 'tag') {
+        graph.clearItemStates(n, 'active')
+      }
+    })
+    graph.setItemState(tempNearest, 'active', true)
 
     // 绘制或更新虚线
     if (!guideEdge) {
       guideEdge = graph.addItem('edge', {
         source: tagModel.id,
         target: currentModel.id,
+        type: 'line',
         style: {
-          lineDash: [4, 4],
-          stroke: '#ff0000',
-          lineWidth: 2
+          lineDash: [5, 5],
+          stroke: '#ff4d4f',
+          lineWidth: 3,
+          opacity: 0.8,
+          shadowColor: 'rgba(255, 77, 79, 0.5)',
+          shadowBlur: 10,
+          endArrow: {
+            path: G6.Arrow.triangle(10, 12, 0),
+            fill: '#ff4d4f'
+          }
         }
-      }) as IEdge;
+      })
     } else {
-      guideEdge.update({
+      graph.updateItem(guideEdge, {
         source: tagModel.id,
         target: currentModel.id
-      });
+      })
     }
   } else {
-    // 超出距离，移除虚线
+    // 超出距离，移除虚线和高亮
     if (guideEdge) {
-      graph.removeItem(guideEdge);
-      guideEdge = null;
+      graph.removeItem(guideEdge)
+      guideEdge = null
     }
-    nearestTagNode = null;
+    if (nearestTagNode) {
+      graph.clearItemStates(nearestTagNode, 'active')
+    }
+    nearestTagNode = null
   }
-};
+}
 
+// ==================== 显示新建标签对话框 ====================
+const showAddTagDialog = () => {
+  tagForm.value.name = ''
+  addTagDialogVisible.value = true
+}
+
+// ==================== 创建新标签 ====================
+const handleCreateTag = async () => {
+  if (!tagForm.value.name.trim()) {
+    ElMessage.warning('请输入标签名称')
+    return
+  }
+  
+  try {
+    const response = await createTag(tagForm.value.name)
+    if (response.code === 200) {
+      ElMessage.success('标签创建成功')
+      addTagDialogVisible.value = false
+      setTimeout(() => {
+        loadData()
+      }, 300)
+    } else {
+      ElMessage.error(response.message || '创建失败')
+    }
+  } catch (error) {
+    console.error('创建标签失败:', error)
+    ElMessage.error('创建失败')
+  }
+}
+
+// ==================== 创建子标签 ====================
+const handleCreateChildTag = async () => {
+  if (!childTagForm.value.name.trim()) {
+    ElMessage.warning('请输入子标签名称')
+    return
+  }
+  
+  try {
+    const response = await createChildTag(childTagForm.value.parentTag, childTagForm.value.name)
+    if (response.code === 200) {
+      ElMessage.success('子标签创建成功')
+      addChildTagDialogVisible.value = false
+      setTimeout(() => {
+        loadData()
+      }, 300)
+    } else {
+      ElMessage.error(response.message || '创建失败')
+    }
+  } catch (error) {
+    console.error('创建子标签失败:', error)
+    ElMessage.error('创建失败')
+  }
+}
+
+// ==================== 生命周期 ====================
 onMounted(() => {
-  initGraph();
-});
+  loadData()
+})
 
 onUnmounted(() => {
   if (graph) {
-    graph.destroy();
+    graph.destroy()
   }
-});
+})
 </script>
 
 <style scoped>
-.graph-container {
+.graph-page {
+  box-sizing: border-box;
   width: 100%;
-  height: 100vh;
-  position: relative;
-  background-color: #111; /* Obsidian 深色背景 */
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
   overflow: hidden;
+  padding: 5px;
 }
 
-.toolbar {
-  position: absolute;
-  top: 20px;
-  left: 20px;
-  z-index: 9;
-  color: #ccc;
-  background: rgba(0,0,0,0.6);
-  padding: 10px;
-  border-radius: 4px;
-  pointer-events: none; /* 让鼠标事件穿透到 Canvas */
+/* 页面头部 */
+.graph-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-shrink: 0;
 }
 
-.toolbar button {
-  pointer-events: auto; /* 按钮可以点击 */
-  background: #4b3ca8;
-  border: none;
-  color: white;
-  padding: 5px 10px;
-  margin-left: 10px;
-  cursor: pointer;
+.header-content h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--text-main);
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+.header-content .desc {
+  margin: 4px 0 0 0;
+  font-size: 14px;
+  color: var(--text-sub);
+  font-family: 'LXGW WenKai', sans-serif;
+}
+
+.header-actions {
+  display: flex;
+  gap: 12px;
+}
+
+/* 主体区域 */
+.graph-main {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+  min-height: 0;
+  background: var(--bg-color);
+  transition: background 0.3s ease;
 }
 
 .g6-canvas {
   width: 100%;
   height: 100%;
+}
+
+/* G6 画布样式优化 */
+.graph-main :deep(canvas) {
+  background: var(--bg-color);
+  transition: background 0.3s ease;
+}
+
+/* 深色模式下的画布背景 */
+:deep(html.dark) .graph-main {
+  background: var(--bg-color);
+}
+
+/* 提示信息 */
+.graph-tips {
+  position: absolute;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--glass-bg);
+  padding: 10px 20px;
+  border-radius: 20px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(10px);
+  transition: all 0.3s ease;
+  animation: tipsFadeIn 0.5s ease;
+}
+
+@keyframes tipsFadeIn {
+  from {
+    opacity: 0;
+    transform: translateX(-50%) translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+}
+
+.graph-tips:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.12);
+  transform: translateX(-50%) translateY(-2px);
+}
+
+:deep(html.dark) .graph-tips {
+  border: 1px solid var(--glass-border);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+:deep(html.dark) .graph-tips:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
+}
+
+.graph-tips .el-text {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'LXGW WenKai', sans-serif;
+  font-size: 13px;
+}
+
+.graph-tips .el-icon {
+  animation: iconPulse 2s ease-in-out infinite;
+}
+
+@keyframes iconPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* 响应式适配 */
+@media (max-width: 768px) {
+  .graph-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  
+  .header-actions {
+    width: 100%;
+  }
+  
+  .header-actions .el-button {
+    flex: 1;
+  }
+  
+  .graph-tips {
+    left: 10px;
+    right: 10px;
+    transform: none;
+    font-size: 12px;
+  }
 }
 </style>
