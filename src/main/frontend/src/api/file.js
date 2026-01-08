@@ -1,11 +1,14 @@
 import request from './request'
 
-export function uploadFile(file, title, tags, keywords) {
+export function uploadFile(file, title, tags, keywords, batchId) {
   const formData = new FormData()
   formData.append('file', file)
   formData.append('title', title || '')
   formData.append('tags', tags || '')
   formData.append('keywords', keywords || '')
+  if (batchId) {
+    formData.append('batchId', batchId)
+  }
   
   return request({
     url: '/file/upload',

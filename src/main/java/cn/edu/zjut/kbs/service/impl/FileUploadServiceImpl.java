@@ -26,12 +26,20 @@ public class FileUploadServiceImpl implements FileUploadService {
     private static final String REDIS_FILE_KEY_PREFIX = "file:doc:";
     
     @Override
-    public Integer fileUpload(MultipartFile file, String username, String title, String tags, String keywords) throws Exception {
+    public java.util.Map<String, Object> fileUpload(MultipartFile file, String username, String title, String tags, String keywords, String batchId) throws Exception {
         String num = null;
         try {
-            // 1. 生成唯一标识符（使用时间戳）
-            String uniqueId = String.valueOf(System.currentTimeMillis() / 1000);
-            num = "KB" + uniqueId;
+            // 1. 生成唯一标识符
+            // 如果提供了batchId，使用它作为num的基础，确保同一批文件使用相同的num
+            if (batchId != null && !batchId.trim().isEmpty()) {
+                num = batchId;
+                log.info("使用现有batchId: {}", num);
+            } else {
+                // 生成新的批次ID（使用时间戳）
+                String uniqueId = String.valueOf(System.currentTimeMillis() / 1000);
+                num = "KB" + uniqueId;
+                log.info("生成新的batchId: {}", num);
+            }
             
             // 2. 先保存原文件到临时目录 /data/tmp/{num}/
             log.info("开始保存原文件到临时目录: {}, num: {}", file.getOriginalFilename(), num);
@@ -49,12 +57,24 @@ public class FileUploadServiceImpl implements FileUploadService {
             log.info("HanLP文本处理完成");
             
             // 5. 存储到Redis
+            // 为每个文件生成唯一的fileId（使用秒级时间戳，确保在Integer范围内）
+            // 但它们共享相同的num（batchId）
+            long currentTimeSeconds = System.currentTimeMillis() / 1000;
+            int uniqueId = (int) currentTimeSeconds;
+            
+            // 如果同一秒内有多个文件，递增1来避免冲突
             String redisKey = REDIS_FILE_KEY_PREFIX + uniqueId;
+            int counter = 0;
+            while (redisUtil.hasKey(redisKey) && counter < 100) {
+                uniqueId++;
+                redisKey = REDIS_FILE_KEY_PREFIX + uniqueId;
+                counter++;
+            }
             
             // 创建包含文件信息的JSON字符串，匹配数据库字段结构
             StringBuilder jsonBuilder = new StringBuilder();
             jsonBuilder.append("{");
-            // num字段：使用uniqueId作为编号
+            // num字段：使用batchId作为编号，确保同一批文件的num相同
             jsonBuilder.append("\"num\":\"").append(num).append("\",");
             jsonBuilder.append("\"title\":\"").append(escapeJson(title != null && !title.trim().isEmpty() ? title : file.getOriginalFilename())).append("\",");
             jsonBuilder.append("\"keywords\":\"").append(escapeJson(keywords != null ? keywords : "")).append("\",");
@@ -94,7 +114,11 @@ public class FileUploadServiceImpl implements FileUploadService {
                 throw new Exception("存储到Redis失败: " + redisException.getMessage());
             }
 
-            return Integer.parseInt(uniqueId);
+            // 返回fileId和batchId
+            java.util.Map<String, Object> result = new java.util.HashMap<>();
+            result.put("fileId", uniqueId);
+            result.put("batchId", num);
+            return result;
         } catch (Exception e) {
             log.error("文件上传过程中发生错误: {}", e.getMessage(), e);
             // 如果出错，清理临时文件

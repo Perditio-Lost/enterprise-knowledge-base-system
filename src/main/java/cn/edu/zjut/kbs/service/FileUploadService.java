@@ -4,5 +4,5 @@ import org.springframework.web.multipart.MultipartFile;
 
 public interface FileUploadService {
     
-    Integer fileUpload(MultipartFile file, String username, String title, String tags, String keywords) throws Exception;
+    java.util.Map<String, Object> fileUpload(MultipartFile file, String username, String title, String tags, String keywords, String batchId) throws Exception;
 }

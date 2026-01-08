@@ -27,7 +27,8 @@ public class FileUploadController {
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "title", required = false) String title,
             @RequestParam(value = "tags", required = false) String tags,
-            @RequestParam(value = "keywords", required = false) String keywords) {
+            @RequestParam(value = "keywords", required = false) String keywords,
+            @RequestParam(value = "batchId", required = false) String batchId) {
         
         // 从请求头获取 JWT 令牌并解析用户信息
         String token = request.getHeader("Authorization");
@@ -67,13 +68,16 @@ public class FileUploadController {
                 return Result.error("文件大小不能超过50MB");
             }
             
-            Integer fileId = fileUploadService.fileUpload(file, username, title, tags, keywords);
-            log.info("文件上传成功，Redis键: {}", fileId);
+            java.util.Map<String, Object> uploadResult = fileUploadService.fileUpload(file, username, title, tags, keywords, batchId);
+            Integer fileId = (Integer) uploadResult.get("fileId");
+            String returnedBatchId = (String) uploadResult.get("batchId");
+            log.info("文件上传成功，Redis键: {}, batchId: {}", fileId, returnedBatchId);
             
             java.util.Map<String, Object> response = new java.util.HashMap<>();
             response.put("message", "File stored in Redis");
             response.put("id", fileId);
-            // 不再返回键信息，因为前端不需要知道具体的Redis键
+            // 返回batchId，供后续文件上传使用（如果是第一个文件，返回生成的batchId）
+            response.put("batchId", returnedBatchId);
             
             return Result.success(response);
         } catch (IllegalArgumentException e) {

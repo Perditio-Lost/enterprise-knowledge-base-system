@@ -124,7 +124,10 @@ const submitUpload = async () => {
   // 将标签数组转换为字符串
   const tagsString = form.tags.join(',')
   
-  // 遍历文件列表，逐个上传（所有文件使用相同的title/tags/keywords）
+  // 为本次上传生成唯一的batchId
+  let batchId = null;
+  
+  // 遍历文件列表，逐个上传（所有文件使用相同的title/tags/keywords和batchId）
   for (const file of fileList.value) {
     console.log('正在处理文件:', file.name);
     try {
@@ -134,13 +137,19 @@ const submitUpload = async () => {
       const username = userStore.username;
       console.log('使用用户名:', username);
       
-      // 所有文件使用相同的标题、标签和关键字
-      // 后端审核时会根据相同的title将多个文件关联到同一个知识库
-      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords);
+      // 所有文件使用相同的标题、标签、关键字和batchId
+      // 第一个文件上传后会返回batchId，后续文件使用相同的batchId
+      // 后端审核时会根据相同的num将多个文件关联到同一个知识库
+      const response = await uploadFile(file.raw, form.title, tagsString, form.keywords, batchId);
       console.log('API响应:', response);
       
       if (response.code === 200) {
         file.percentage = 100
+        // 如果是第一个文件，保存返回的batchId供后续文件使用
+        if (!batchId && response.data.batchId) {
+          batchId = response.data.batchId;
+          console.log('获取到batchId:', batchId);
+        }
         ElMessage.success(`${file.name} 上传成功`)
         // 触发 Dashboard 刷新事件
         window.dispatchEvent(new CustomEvent('dashboard-refresh'))

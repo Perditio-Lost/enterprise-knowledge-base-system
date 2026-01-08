@@ -199,9 +199,12 @@ public class FileAuditServiceImpl implements FileAuditService {
             // OSS上传失败不影响主流程，继续执行
         }
 
-        // 6. 检查是否已存在相同标题的KnowledgeBase，如果有则追加文件
-        KnowledgeBase knowledgeBase = knowledgeBaseRepository.findByTitle(title).orElse(null);
+        // 6. 检查是否已存在相同num的KnowledgeBase，如果有则追加文件
+        // 同一批上传的文件拥有相同的num（batchId），应该关联到同一个知识库
+        KnowledgeBase knowledgeBase = knowledgeBaseRepository.findByNum(num).orElse(null);
         boolean isNewKnowledge = (knowledgeBase == null);
+        
+        log.info("审核文件: num={}, title={}, isNewKnowledge={}", num, title, isNewKnowledge);
         
         if (isNewKnowledge) {
             // 创建新的KnowledgeBase
@@ -215,9 +218,9 @@ public class FileAuditServiceImpl implements FileAuditService {
             knowledgeBase.setUpdatedAt(uploadedAt);
             log.info("创建新的知识库: title={}, num={}", title, num);
         } else {
-            // 更新已存在的KnowledgeBase
+            // 更新已存在的KnowledgeBase（同一批上传的后续文件）
             knowledgeBase.setUpdatedAt(uploadedAt);
-            log.info("找到已存在的知识库: id={}, title={}, 将追加文件", knowledgeBase.getId(), title);
+            log.info("找到已存在的知识库（相同num）: id={}, num={}, title={}, 将追加文件", knowledgeBase.getId(), num, knowledgeBase.getTitle());
         }
 
         KnowledgeBase savedKnowledgeBase = knowledgeBaseRepository.save(knowledgeBase);
@@ -243,13 +246,21 @@ public class FileAuditServiceImpl implements FileAuditService {
             // 已存在的知识：追加内容到现有的KnowledgeContent
             KnowledgeContent existingContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
             if (existingContent != null) {
+                log.info("开始追加内容: kbId={}, 原内容长度={}, 新内容长度={}", 
+                    savedKnowledgeBase.getId(), 
+                    existingContent.getContent().length(), 
+                    originalContent.length());
+                
                 // 追加新内容（使用换行分隔）
                 existingContent.setContent(existingContent.getContent() + "\n\n--- 新文件 ---\n\n" + originalContent);
                 existingContent.setContentCorrected(existingContent.getContentCorrected() + "\n\n" + correctedContent);
                 existingContent.setContentPinyin(existingContent.getContentPinyin() + "\n\n" + pinyinContent);
                 existingContent.setContentPinyinShort(existingContent.getContentPinyinShort() + "\n\n" + pinyinShortContent);
-                knowledgeContentRepository.save(existingContent);
-                log.info("已追加内容到现有KnowledgeContent, kbId={}", savedKnowledgeBase.getId());
+                
+                KnowledgeContent savedContent = knowledgeContentRepository.save(existingContent);
+                log.info("已追加内容到现有KnowledgeContent, kbId={}, 追加后总长度={}", 
+                    savedKnowledgeBase.getId(), 
+                    savedContent.getContent().length());
             } else {
                 // 如果不存在，则创建新的
                 KnowledgeContent knowledgeContent = new KnowledgeContent();
@@ -272,22 +283,30 @@ public class FileAuditServiceImpl implements FileAuditService {
             log.info("KnowledgeFile保存成功 kbId={}, fileUrl={}", savedKnowledgeBase.getId(), fileUrl);
         }
 
-        // 9. 建立或更新 Lucene 索引（失败即回滚事务）
-        if (isNewKnowledge) {
-            // 新知识：添加新索引
-            luceneUtil.addDocumentToIndex(
-                    savedKnowledgeBase.getId(),
-                    title,
-                    originalContent,
-                    correctedContent,
-                    pinyinContent,
-                    pinyinShortContent
-            );
-            log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
-        } else {
-            // 已存在的知识：更新索引（先删除后添加）
-            try {
-                luceneUtil.deleteDocumentFromIndex(savedKnowledgeBase.getId());
+        // 9. 建立或更新 Lucene 索引
+        try {
+            if (isNewKnowledge) {
+                // 新知识：添加新索引
+                luceneUtil.addDocumentToIndex(
+                        savedKnowledgeBase.getId(),
+                        title,
+                        originalContent,
+                        correctedContent,
+                        pinyinContent,
+                        pinyinShortContent
+                );
+                log.info("Lucene索引已创建，知识库ID={}", savedKnowledgeBase.getId());
+            } else {
+                // 已存在的知识：由于是同一批上传的文件，需要更新索引为完整内容
+                log.info("检测到同批次追加文件，更新Lucene索引...");
+                
+                // 先删除旧索引（忽略删除错误）
+                try {
+                    luceneUtil.deleteDocumentFromIndex(savedKnowledgeBase.getId());
+                    log.info("已删除旧Lucene索引: kbId={}", savedKnowledgeBase.getId());
+                } catch (Exception e) {
+                    log.warn("删除旧Lucene索引时出错（可能不存在）: kbId={}", savedKnowledgeBase.getId());
+                }
                 
                 // 获取完整的内容用于索引
                 KnowledgeContent fullContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
@@ -300,12 +319,12 @@ public class FileAuditServiceImpl implements FileAuditService {
                             fullContent.getContentPinyin(),
                             fullContent.getContentPinyinShort()
                     );
+                    log.info("Lucene索引已更新，知识库ID={}", savedKnowledgeBase.getId());
                 }
-                log.info("Lucene索引已更新，知识库ID={}", savedKnowledgeBase.getId());
-            } catch (Exception e) {
-                log.error("更新Lucene索引失败，知识库ID={}", savedKnowledgeBase.getId(), e);
-                // 索引失败不影响主流程
             }
+        } catch (Exception e) {
+            log.error("Lucene索引操作失败，知识库ID={}", savedKnowledgeBase.getId(), e);
+            // 索引失败不影响主流程，不抛出异常
         }
 
         // 10. 向量化存储到 vector_sections
@@ -316,22 +335,15 @@ public class FileAuditServiceImpl implements FileAuditService {
                 vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), correctedContent);
                 log.info("向量化存储完成（新知识），知识库ID={}", savedKnowledgeBase.getId());
             } else {
-                // 已存在的知识：需要先删除旧向量，再用完整内容重新生成向量
-                log.info("检测到追加内容，需要更新向量存储...");
+                // 已存在的知识：由于是同一批上传的文件，直接追加向量即可，不需要删除重建
+                log.info("检测到同批次追加文件，直接追加向量...");
                 
-                // 使用原生 SQL 删除旧向量
-                int deletedCount = vectorSectionRepository.deleteByKbId(savedKnowledgeBase.getId());
-                log.info("已删除旧向量数据: kbId={}, 数量={}", savedKnowledgeBase.getId(), deletedCount);
-                
-                // 获取完整内容并重新向量化
-                KnowledgeContent fullContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
-                if (fullContent != null) {
-                    vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), fullContent.getContentCorrected());
-                    log.info("向量化存储完成（追加内容），知识库ID={}", savedKnowledgeBase.getId());
-                }
+                // 直接追加新文件的向量，不删除旧的
+                vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), correctedContent);
+                log.info("向量化存储完成（追加内容），知识库ID={}", savedKnowledgeBase.getId());
             }
         } catch (Exception e) {
-            // 向量化失败不影响主流程，只记录日志
+            // 向量化失败不影响主流程，只记录日志，不抛出异常
             log.error("向量化存储失败，知识库ID={}，错误: {}", savedKnowledgeBase.getId(), e.getMessage(), e);
         }
 
@@ -343,16 +355,30 @@ public class FileAuditServiceImpl implements FileAuditService {
                 redisUtil.delete(redisKey);
                 log.info("Redis 缓存已清理，文件ID: {}", fileId);
                 
-                // 删除临时文件目录
+                // 删除当前文件（不是整个目录）
                 try {
-                    boolean deleted = fileTmpUtil.deleteTmpDirectory(num);
-                    if (deleted) {
-                        log.info("临时文件目录已删除: {}", num);
+                    File tmpFile = fileTmpUtil.getFile(num, originalFilename);
+                    if (tmpFile != null && tmpFile.exists()) {
+                        boolean deleted = tmpFile.delete();
+                        if (deleted) {
+                            log.info("临时文件已删除: {}/{}", num, originalFilename);
+                        } else {
+                            log.warn("临时文件删除失败: {}/{}", num, originalFilename);
+                        }
+                    }
+                    
+                    // 检查目录是否为空，如果为空则删除目录
+                    String[] remainingFiles = fileTmpUtil.listFiles(num);
+                    if (remainingFiles == null || remainingFiles.length == 0) {
+                        boolean dirDeleted = fileTmpUtil.deleteTmpDirectory(num);
+                        if (dirDeleted) {
+                            log.info("临时目录已删除（目录为空）: {}", num);
+                        }
                     } else {
-                        log.warn("临时文件目录删除失败或不存在: {}", num);
+                        log.info("临时目录仍有其他文件，保留目录: {}, 剩余文件数: {}", num, remainingFiles.length);
                     }
                 } catch (Exception e) {
-                    log.error("删除临时文件目录失败: {}, 错误: {}", num, e.getMessage(), e);
+                    log.error("删除临时文件失败: {}/{}, 错误: {}", num, originalFilename, e.getMessage(), e);
                 }
             }
         });
