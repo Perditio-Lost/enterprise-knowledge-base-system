@@ -19,15 +19,14 @@
               <span class="meta-item">{{ formatDate(knowledgeBase.uploadedAt) }}</span>
             </div>
           </div>
-          
-          <!-- 收藏按钮（右上角） -->
+
           <div class="kb-actions">
-            <el-button 
-              :type="isFavorited ? 'warning' : 'default'" 
-              :icon="isFavorited ? StarFilled : Star" 
-              @click="toggleFavorite"
-              :loading="favoriteLoading"
-              size="large"
+            <el-button
+                :type="isFavorited ? 'warning' : 'default'"
+                :icon="isFavorited ? StarFilled : Star"
+                @click="toggleFavorite"
+                :loading="favoriteLoading"
+                size="large"
             >
               {{ isFavorited ? '已收藏' : '收藏' }}
             </el-button>
@@ -74,52 +73,44 @@
           <div v-if="!currentFileUrl" class="empty-preview">
             <el-empty description="暂无文件预览" :image-size="100" />
           </div>
-          
+
           <div v-else class="file-preview">
-            <!-- 图片预览 -->
-            <el-image 
-              v-if="fileType === 'image'" 
-              :src="currentFileUrl" 
-              fit="contain" 
-              class="preview-image"
-              :preview-src-list="[currentFileUrl]"
+            <el-image
+                v-if="fileType === 'image'"
+                :src="currentFileUrl"
+                fit="contain"
+                class="preview-image"
+                :preview-src-list="[currentFileUrl]"
             />
-            
-            <!-- PDF预览 -->
-            <iframe 
-              v-else-if="fileType === 'pdf'" 
-              :src="currentFileUrl" 
-              class="preview-iframe"
+
+            <iframe
+                v-else-if="fileType === 'pdf'"
+                :src="currentFileUrl"
+                class="preview-iframe"
             />
-            
-            <!-- Office文档预览（使用微软在线预览） -->
-            <iframe 
-              v-else-if="fileType === 'office'" 
-              :src="officePreviewUrl" 
-              class="preview-iframe"
+
+            <iframe
+                v-else-if="fileType === 'office'"
+                :src="officePreviewUrl"
+                class="preview-iframe"
             />
-            
-            <!-- 文本文件预览 -->
+
             <div v-else-if="fileType === 'text'" class="preview-text">
               <pre>{{ textContent }}</pre>
             </div>
-            
-            <!-- 代码文件预览（高亮显示） -->
+
             <div v-else-if="fileType === 'code'" class="preview-code">
               <pre><code ref="codeRef" class="hljs"></code></pre>
             </div>
-            
-            <!-- 音频预览 -->
+
             <div v-else-if="fileType === 'audio'" class="preview-audio">
               <audio :src="currentFileUrl" controls class="audio-player" />
             </div>
-            
-            <!-- 视频预览 -->
+
             <div v-else-if="fileType === 'video'" class="preview-video">
               <video :src="currentFileUrl" controls class="video-player" />
             </div>
-            
-            <!-- 不支持预览的文件类型 -->
+
             <div v-else class="download-only">
               <el-empty description="该文件类型不支持在线预览" :image-size="80">
                 <el-button type="primary" @click="downloadFile">
@@ -249,6 +240,29 @@
           <div class="message-bubble">
             <div v-if="msg.role === 'assistant'" class="markdown-body" v-html="renderMarkdown(msg.content)"></div>
             <div v-else>{{ msg.content }}</div>
+
+            <div v-if="msg.type === 'recommendation' && showingRecommendations" class="recommendation-cards">
+              <div
+                  v-for="rec in recommendedKnowledge"
+                  :key="rec.kbId"
+                  class="recommendation-card"
+                  @click="viewRecommendedKnowledge(rec.kbId)"
+              >
+                <div class="rec-header">
+                  <h4 class="rec-title">{{ rec.title }}</h4>
+                </div>
+                <div class="rec-meta">
+                  <span class="rec-meta-item">
+                    <el-icon :size="12"><User /></el-icon>
+                    {{ rec.uploader || '未知' }}
+                  </span>
+                  <span class="rec-meta-item">
+                    <el-icon :size="12"><View /></el-icon>
+                    {{ rec.views || 0 }}
+                  </span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
         <div v-if="loadingChat" class="chat-message assistant">
@@ -309,6 +323,29 @@
             <div class="message-bubble">
               <div v-if="msg.role === 'assistant'" class="markdown-body" v-html="renderMarkdown(msg.content)"></div>
               <div v-else>{{ msg.content }}</div>
+
+              <div v-if="msg.type === 'recommendation' && showingRecommendations" class="recommendation-cards">
+                <div
+                    v-for="rec in recommendedKnowledge"
+                    :key="rec.kbId"
+                    class="recommendation-card"
+                    @click="viewRecommendedKnowledge(rec.kbId)"
+                >
+                  <div class="rec-header">
+                    <h4 class="rec-title">{{ rec.title }}</h4>
+                  </div>
+                  <div class="rec-meta">
+                  <span class="rec-meta-item">
+                    <el-icon :size="12"><User /></el-icon>
+                    {{ rec.uploader || '未知' }}
+                  </span>
+                    <span class="rec-meta-item">
+                    <el-icon :size="12"><View /></el-icon>
+                    {{ rec.views || 0 }}
+                  </span>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
           <div v-if="loadingChat" class="chat-message assistant">
@@ -339,13 +376,15 @@
 import {computed, nextTick, onMounted, ref, watch} from 'vue'
 import {useRoute} from 'vue-router'
 import {ElMessage, ElMessageBox} from 'element-plus'
-import {ArrowDown, ChatDotRound, Download, MagicStick, Star, StarFilled, View} from '@element-plus/icons-vue'
+import {ArrowDown, ChatDotRound, Download, MagicStick, Star, StarFilled, View, User} from '@element-plus/icons-vue'
 import {getKnowledgeDetailApi} from '@/api/knowledge'
 import {addCommentApi, deleteCommentApi, getKnowledgeWithCommentsApi, updateCommentApi} from '@/api/knowledgeComment'
-import {chatApi} from '@/api/aichat'
+import {chatApi, recommendApi} from '@/api/aichat'
 import {useUserStore} from '@/store/user'
 import hljs from 'highlight.js'
 import 'highlight.js/styles/github-dark.css'
+import { marked } from 'marked'
+import DOMPurify from 'dompurify'
 
 const route = useRoute()
 const userStore = useUserStore()
@@ -392,6 +431,10 @@ const mobileChatVisible = ref(false)
 const showEmojiPicker = ref(false)
 const emojiList = ['😀', '😄', '😊', '😍', '👍', '👏', '🙌', '✨', '🔥', '💡']
 const dialogWidth = ref('90%')
+
+// 知识推荐相关
+const recommendedKnowledge = ref([])
+const showingRecommendations = ref(false)
 
 // 悬浮球位置
 const fabPosition = ref({ x: window.innerWidth - 76, y: window.innerHeight - 160 })
@@ -491,7 +534,7 @@ const sortComments = () => { /* computed 会自动处理 */ }
 const loadKnowledgeDetail = async () => {
   const id = route.params.id || route.query.id
   if (!id) return
-  
+
   try {
     // 重置状态
     knowledgeBase.value = {}
@@ -499,16 +542,16 @@ const loadKnowledgeDetail = async () => {
     currentFileIndex.value = 0
     fileType.value = 'unknown'
     textContent.value = ''
-    
+
     const res = await getKnowledgeDetailApi(id)
     knowledgeBase.value = res.data || {}
-    
+
     // 加载文件URL列表并判断第一个文件类型
     if (res.data.fileUrls && res.data.fileUrls.length > 0) {
       fileUrls.value = res.data.fileUrls
       currentFileIndex.value = 0
       fileType.value = getFileType(currentFileUrl.value)
-      
+
       // 如果是文本文件，尝试加载内容
       if (fileType.value === 'text') {
         await loadTextContent()
@@ -516,7 +559,7 @@ const loadKnowledgeDetail = async () => {
         await loadCodeContent()
       }
     }
-    
+
     // 加载收藏状态
     await loadFavoriteStatus()
   } catch (error) {
@@ -528,14 +571,14 @@ const loadKnowledgeDetail = async () => {
 const getFileType = (url) => {
   const ext = url.split('.').pop()?.toLowerCase()
   if (!ext) return 'unknown'
-  
+
   if (['jpg', 'png', 'jpeg', 'gif', 'webp', 'svg', 'bmp'].includes(ext)) return 'image'
   if (ext === 'pdf') return 'pdf'
   if (['doc', 'docx', 'xls', 'xlsx', 'ppt', 'pptx'].includes(ext)) return 'office'
   if (['txt', 'md', 'log', 'csv'].includes(ext)) return 'text'
   if (['mp3', 'wav', 'ogg', 'flac'].includes(ext)) return 'audio'
   if (['mp4', 'webm', 'avi', 'mov'].includes(ext)) return 'video'
-  
+
   // 代码文件类型
   if ([
     'js', 'ts', 'jsx', 'tsx', 'vue', 'java', 'py', 'go', 'rs', 'c', 'cpp', 'h', 'hpp',
@@ -543,7 +586,7 @@ const getFileType = (url) => {
     'sh', 'bash', 'zsh', 'fish', 'ps1', 'bat', 'cmd',
     'sql', 'php', 'rb', 'swift', 'kt', 'scala', 'r', 'dart', 'lua'
   ].includes(ext)) return 'code'
-  
+
   return 'download'
 }
 
@@ -571,7 +614,7 @@ const loadCodeContent = async () => {
     }
     const code = await response.text()
     textContent.value = code
-    
+
     // 使用 nextTick 确保 DOM 已更新
     await nextTick(() => {
       if (codeRef.value) {
@@ -590,7 +633,7 @@ const switchFile = (index) => {
   currentFileIndex.value = index
   fileType.value = getFileType(currentFileUrl.value)
   textContent.value = ''
-  
+
   // 如果是文本文件，重新加载内容
   if (fileType.value === 'text') {
     loadTextContent()
@@ -614,11 +657,11 @@ const downloadFile = async () => {
     ElMessage.warning('文件地址不存在')
     return
   }
-  
+
   try {
     // 使用后端代理下载
     const downloadUrl = `/api/file-proxy/download?fileUrl=${encodeURIComponent(currentFileUrl.value)}`
-    
+
     // 创建隐藏a标签触发下载
     const link = document.createElement('a')
     link.href = downloadUrl
@@ -626,7 +669,7 @@ const downloadFile = async () => {
     document.body.appendChild(link)
     link.click()
     document.body.removeChild(link)
-    
+
     ElMessage.success('文件下载开始')
   } catch (error) {
     console.error('下载文件失败:', error)
@@ -638,22 +681,22 @@ const downloadFile = async () => {
 const loadFavoriteStatus = async () => {
   const id = route.params.id || route.query.id
   if (!id) return
-  
+
   if (!userStore.token) {
     isFavorited.value = false
     favoriteCount.value = 0
     return
   }
-  
+
   try {
     const response = await fetch(`/api/favorite/status/${id}`, {
       headers: {
         'Authorization': `Bearer ${userStore.token}`
       }
     })
-    
+
     const result = await response.json()
-    
+
     if (result.code === 200 && result.data) {
       // 后端返回的字段是 isFavorited 和 favoriteCount
       isFavorited.value = result.data.isFavorited === true
@@ -675,21 +718,21 @@ const toggleFavorite = async () => {
   if (favoriteLoading.value) {
     return
   }
-  
+
   if (!userStore.token) {
     ElMessage.warning('请先登录')
     return
   }
-  
+
   const id = route.params.id || route.query.id
   if (!id) return
-  
+
   favoriteLoading.value = true
   const wasCollected = isFavorited.value
-  
+
   try {
     const url = wasCollected ? '/api/favorite/remove' : '/api/favorite/add'
-    
+
     const response = await fetch(url, {
       method: 'POST',
       headers: {
@@ -698,9 +741,9 @@ const toggleFavorite = async () => {
       },
       body: JSON.stringify({ kbId: parseInt(id) })
     })
-    
+
     const result = await response.json()
-    
+
     if (result.code === 200) {
       // 操作成功，重新加载收藏状态以确保一致性
       await loadFavoriteStatus()
@@ -791,25 +834,163 @@ const deleteComment = async (id) => {
 
 const sendChatMessage = async () => {
   if (!chatQuestion.value.trim() || loadingChat.value) return
+
   const q = chatQuestion.value
   chatMessages.value.push({ role: 'user', content: q })
   chatQuestion.value = ''
   loadingChat.value = true
+
   try {
-    const res = await chatApi({ question: q, kbId: route.params.id, enableWebSearch: enableWebSearch.value, enableThinking: enableThinking.value })
-    chatMessages.value.push({ role: 'assistant', content: res.data.answer })
-    await nextTick(() => {
-      chatMessagesRef.value.scrollTop = chatMessagesRef.value.scrollHeight
+    // 检测是否是推荐请求
+    if (detectRecommendationIntent(q)) {
+      await handleRecommendation()
+      return
+    }
+
+    // 检测搜索模式
+    const searchMode = detectSearchMode(q)
+
+    // 发送 AI 问答请求
+    const res = await chatApi({
+      question: q,
+      enableWebSearch: enableWebSearch.value,
+      enableThinking: enableThinking.value,
+      currentKbId: parseInt(route.params.id), // 当前知识ID
+      searchMode: searchMode // 智能判断的搜索模式
     })
-  } finally { loadingChat.value = false }
+
+    chatMessages.value.push({ role: 'assistant', content: res.data.answer })
+
+    await nextTick(() => {
+      if (chatMessagesRef.value) {
+        chatMessagesRef.value.scrollTop = chatMessagesRef.value.scrollHeight
+      }
+      if (mobileChatMessagesRef.value) {
+        mobileChatMessagesRef.value.scrollTop = mobileChatMessagesRef.value.scrollHeight
+      }
+    })
+  } catch (error) {
+    console.error('AI 问答失败:', error)
+    ElMessage.error('AI 回答失败，请重试')
+    // 移除用户消息
+    chatMessages.value.pop()
+  } finally {
+    loadingChat.value = false
+  }
+}
+
+/**
+ * 检测用户是否想要推荐相关知识
+ */
+const detectRecommendationIntent = (question) => {
+  const q = question.toLowerCase()
+  const keywords = ['推荐', '相关知识', '类似', '相似', '还有什么', '其他知识', '推荐几个']
+  return keywords.some(keyword => q.includes(keyword))
+}
+
+/**
+ * 检测搜索模式
+ */
+const detectSearchMode = (question) => {
+  const q = question.toLowerCase()
+
+  // 检测是否需要综合搜索
+  if (q.includes('综合') || q.includes('所有知识') || q.includes('整体') ||
+      q.includes('总结') || q.includes('全局') || q.includes('所有资料')) {
+    return 'all'
+  }
+
+  // 检测是否明确指向当前知识
+  if (q.includes('这个') || q.includes('这篇') || q.includes('这份') ||
+      q.includes('当前') || q.includes('本文') || q.includes('介绍')) {
+    return 'current'
+  }
+
+  // 默认使用智能判断（传 null 让后端判断）
+  return null
+}
+
+/**
+ * 处理知识推荐
+ */
+const handleRecommendation = async () => {
+  try {
+    // 显示加载提示
+    chatMessages.value.push({
+      role: 'assistant',
+      content: '正在为您查找相关知识...'
+    })
+
+    // 调用推荐 API
+    const res = await recommendApi(parseInt(route.params.id), 5)
+
+    if (res.code === 200 && res.data && res.data.length > 0) {
+      recommendedKnowledge.value = res.data
+      showingRecommendations.value = true
+
+      // 替换加载提示为推荐结果
+      chatMessages.value[chatMessages.value.length - 1] = {
+        role: 'assistant',
+        content: '为您找到以下相关知识：',
+        type: 'recommendation'
+      }
+    } else {
+      chatMessages.value[chatMessages.value.length - 1] = {
+        role: 'assistant',
+        content: '抱歉，暂时没有找到相关的知识推荐。'
+      }
+    }
+  } catch (error) {
+    console.error('知识推荐失败:', error)
+    chatMessages.value[chatMessages.value.length - 1] = {
+      role: 'assistant',
+      content: '获取推荐失败，请稍后重试。'
+    }
+  } finally {
+    loadingChat.value = false
+  }
+}
+
+/**
+ * 跳转到推荐的知识详情页
+ */
+const viewRecommendedKnowledge = (kbId) => {
+  window.open(`/app/knowledge-detail/${kbId}`, '_blank')
+}
+
+/**
+ * 格式化相似度分数
+ */
+const formatSimilarity = (score) => {
+  return (score * 100).toFixed(1) + '%'
 }
 
 const clearChatHistory = () => { chatMessages.value = [] }
 const insertEmoji = (e) => { commentForm.value.content += e; showEmojiPicker.value = false }
 
+// 配置 marked
+marked.setOptions({
+  breaks: true,
+  gfm: true,
+  highlight: function(code, lang) {
+    if (lang && hljs.getLanguage(lang)) {
+      try {
+        return hljs.highlight(code, { language: lang }).value
+      } catch (err) {}
+    }
+    return hljs.highlightAuto(code).value
+  }
+})
+
 const renderMarkdown = (text) => {
   if (!text) return ''
-  return text.replace(/\n/g, '<br>').replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+  try {
+    const html = marked.parse(text)
+    return DOMPurify.sanitize(html)
+  } catch (error) {
+    console.error('Markdown 渲染失败:', error)
+    return text.replace(/\n/g, '<br>')
+  }
 }
 
 onMounted(() => {
@@ -1374,13 +1555,268 @@ watch(() => route.params.id, (newId, oldId) => {
   border-color: rgba(255, 255, 255, 0.2);
 }
 
+/* 知识推荐卡片样式 */
+.recommendation-cards {
+  display: grid;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin-top: 0.5rem;
+  width: 100%;
+}
+
+.recommendation-card {
+  background: var(--glass-bg);
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 10px;
+  padding: 0.875rem;
+  transition: all 0.3s ease;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+:deep(html.dark) .recommendation-card {
+  border: 1px solid var(--glass-border);
+}
+
+.recommendation-card:hover {
+  transform: translateX(2px);
+  border-color: var(--primary);
+  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.15);
+}
+
+.rec-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.rec-title {
+  margin: 0;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--text-main);
+  font-family: 'LXGW WenKai', sans-serif;
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rec-meta {
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  font-size: 0.8rem;
+  color: var(--text-sub);
+}
+
+.rec-meta-item {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.rec-meta-item .el-icon {
+  color: var(--text-sub);
+}
+
+/* 响应式适配 */
+@media (max-width: 768px) {
+  .recommendation-card {
+    padding: 0.75rem;
+  }
+
+  .rec-title {
+    font-size: 0.9rem;
+  }
+
+  .rec-meta {
+    font-size: 0.75rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+}
+
 /* Markdown 样式 */
 .markdown-body {
-  font-family: 'LXGW WenKai', sans-serif;
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.markdown-body h1,
+.markdown-body h2,
+.markdown-body h3,
+.markdown-body h4,
+.markdown-body h5,
+.markdown-body h6 {
+  margin-top: 1em;
+  margin-bottom: 0.5em;
+  font-weight: 700;
+  line-height: 1.3;
+  color: var(--text-main);
+}
+
+.markdown-body h1 { font-size: 1.4em; }
+.markdown-body h2 { font-size: 1.25em; }
+.markdown-body h3 { font-size: 1.1em; }
+.markdown-body h4 { font-size: 1em; }
+
+.markdown-body p {
+  margin-top: 0;
+  margin-bottom: 0.8em;
+}
+
+.markdown-body ul,
+.markdown-body ol {
+  margin-top: 0;
+  margin-bottom: 0.8em;
+  padding-left: 1.8em;
+}
+
+.markdown-body li {
+  margin-bottom: 0.25em;
+}
+
+/* 行内代码 */
+.markdown-body code {
+  background: rgba(150, 150, 150, 0.15);
+  color: #e83e8c;
+  padding: 0.2em 0.4em;
+  border-radius: 3px;
+  font-size: 0.88em;
+  font-family: 'Courier New', 'Consolas', monospace;
+  word-break: break-word;
+}
+
+:deep(html.dark) .markdown-body code {
+  background: rgba(255, 255, 255, 0.1);
+  color: #ff7eb6;
+}
+
+/* 代码块容器 */
+.markdown-body pre {
+  background: #f6f8fa;
+  padding: 1em;
+  border-radius: 6px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  margin: 0.8em 0;
+  max-width: 100%;
+}
+
+:deep(html.dark) .markdown-body pre {
+  background: #161b22;
+}
+
+/* 代码块内的代码 */
+.markdown-body pre code {
+  background: none;
+  color: inherit;
+  padding: 0;
+  font-size: 0.85em;
+  display: block;
+  white-space: pre;
+  word-break: normal;
+  overflow-wrap: normal;
+}
+
+/* 代码块滚动条样式 */
+.markdown-body pre::-webkit-scrollbar {
+  height: 8px;
+}
+
+.markdown-body pre::-webkit-scrollbar-track {
+  background: rgba(0, 0, 0, 0.05);
+  border-radius: 4px;
+}
+
+.markdown-body pre::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.2);
+  border-radius: 4px;
+}
+
+:deep(html.dark) .markdown-body pre::-webkit-scrollbar-track {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+:deep(html.dark) .markdown-body pre::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.markdown-body pre::-webkit-scrollbar-thumb:hover {
+  background: rgba(0, 0, 0, 0.3);
+}
+
+:deep(html.dark) .markdown-body pre::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+.markdown-body blockquote {
+  margin: 0.8em 0;
+  padding-left: 1em;
+  border-left: 3px solid var(--primary);
+  color: var(--text-sub);
+  font-style: italic;
+}
+
+.markdown-body table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  overflow-x: auto;
+  display: block;
+}
+
+.markdown-body table th,
+.markdown-body table td {
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  padding: 0.5em 0.8em;
+  text-align: left;
+}
+
+:deep(html.dark) .markdown-body table th,
+:deep(html.dark) .markdown-body table td {
+  border-color: rgba(255, 255, 255, 0.12);
+}
+
+.markdown-body table th {
+  background: rgba(0, 0, 0, 0.03);
+  font-weight: 700;
+}
+
+:deep(html.dark) .markdown-body table th {
+  background: rgba(255, 255, 255, 0.05);
+}
+
+.markdown-body a {
+  color: var(--primary);
+  text-decoration: none;
+}
+
+.markdown-body a:hover {
+  text-decoration: underline;
+}
+
+.markdown-body hr {
+  border: none;
+  border-top: 1px solid rgba(0, 0, 0, 0.12);
+  margin: 1.2em 0;
+}
+
+:deep(html.dark) .markdown-body hr {
+  border-top-color: rgba(255, 255, 255, 0.12);
 }
 
 .markdown-body strong {
   font-weight: 700;
+  color: var(--text-main);
+}
+
+.markdown-body em {
+  font-style: italic;
 }
 
 /* 加载动画 */

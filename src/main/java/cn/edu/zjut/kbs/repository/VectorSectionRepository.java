@@ -13,7 +13,7 @@ import java.util.List;
 public interface VectorSectionRepository extends JpaRepository<VectorSection, Long> {
 
     /**
-     * 核心：向量相似度搜索
+     * 核心：向量相似度搜索（全局）
      * <=> 是 pgvector 提供的余弦距离计算符
      * CAST(:queryVector AS vector) 将传入的字符串转换为数据库向量类型
      * 注意：不查询 vector_data 字段，避免 Hibernate 映射错误
@@ -23,6 +23,16 @@ public interface VectorSectionRepository extends JpaRepository<VectorSection, Lo
             "ORDER BY vector_data <=> CAST(:queryVector AS vector) " +
             "LIMIT :topK", nativeQuery = true)
     List<Object[]> findNearestRaw(@Param("queryVector") String queryVector, @Param("topK") int topK);
+    
+    /**
+     * 按知识ID搜索（只搜索指定知识的内容）
+     */
+    @Query(value = "SELECT id, kb_id, content, chunk_index, create_time " +
+            "FROM vector_sections " +
+            "WHERE kb_id = :kbId " +
+            "ORDER BY vector_data <=> CAST(:queryVector AS vector) " +
+            "LIMIT :topK", nativeQuery = true)
+    List<Object[]> findNearestByKbId(@Param("kbId") Integer kbId, @Param("queryVector") String queryVector, @Param("topK") int topK);
 
     /**
      * 查询指定知识库的所有向量片段

@@ -27,8 +27,7 @@ public class VectorStorageServiceImpl implements VectorStorageService {
     private VectorSectionRepository vectorSectionRepository;
 
     /**
-     * 实现 AI 问答所需的语义搜索方法
-     * 修复报错：无法解析 'VectorStorageService' 中的方法 'search'
+     * 实现 AI 问答所需的语义搜索方法（全局搜索）
      */
     @Override
     public List<VectorSection> search(String queryText, int topK) {
@@ -47,24 +46,21 @@ public class VectorStorageServiceImpl implements VectorStorageService {
             String vectorStr = queryVector.toString();
 
             // 3. 调用 Repository 中的 nativeQuery 进行余弦距离检索
-            // 注意：返回的是 Object[] 数组，需要手动映射为 VectorSection 实体
             List<Object[]> rawResults = vectorSectionRepository.findNearestRaw(vectorStr, topK);
 
-            // 4. 手动构建 VectorSection 对象，不包含 embedding 字段
+            // 4. 手动构建 VectorSection 对象
             List<VectorSection> results = new ArrayList<>();
             for (Object[] row : rawResults) {
                 VectorSection section = new VectorSection();
-                section.setId(((Number) row[0]).longValue());           // id
-                section.setKbId(((Number) row[1]).intValue());          // kb_id
-                section.setSegment((String) row[2]);                     // content
-                section.setChunkIndex(((Number) row[3]).intValue());    // chunk_index
-                // create_time: 将 java.sql.Timestamp 转为 Instant
+                section.setId(((Number) row[0]).longValue());
+                section.setKbId(((Number) row[1]).intValue());
+                section.setSegment((String) row[2]);
+                section.setChunkIndex(((Number) row[3]).intValue());
                 if (row[4] instanceof java.sql.Timestamp) {
                     section.setCreateTime(((java.sql.Timestamp) row[4]).toInstant());
                 } else if (row[4] instanceof java.util.Date) {
                     section.setCreateTime(((java.util.Date) row[4]).toInstant());
                 }
-                // 不设置 embedding 字段，避免类型问题
                 results.add(section);
             }
 
@@ -72,6 +68,51 @@ public class VectorStorageServiceImpl implements VectorStorageService {
             return results;
         } catch (Exception e) {
             log.error("❌ [语义检索] 发生异常: ", e);
+            return new ArrayList<>();
+        }
+    }
+    
+    /**
+     * 按知识ID搜索（只搜索指定知识的内容）
+     */
+    @Override
+    public List<VectorSection> searchByKbId(Integer kbId, String queryText, int topK) {
+        log.info("====> [单文档检索] KB_ID: {}, 查询: '{}', 取前 {} 条记录", kbId, queryText, topK);
+
+        try {
+            // 1. 生成查询向量
+            List<Double> queryVector = embeddingUtil.getEmbedding(queryText);
+
+            if (queryVector == null || queryVector.isEmpty()) {
+                log.warn("❌ [单文档检索] 无法生成查询向量，返回空结果");
+                return new ArrayList<>();
+            }
+
+            String vectorStr = queryVector.toString();
+
+            // 2. 调用按 kbId 过滤的检索方法
+            List<Object[]> rawResults = vectorSectionRepository.findNearestByKbId(kbId, vectorStr, topK);
+
+            // 3. 手动构建 VectorSection 对象
+            List<VectorSection> results = new ArrayList<>();
+            for (Object[] row : rawResults) {
+                VectorSection section = new VectorSection();
+                section.setId(((Number) row[0]).longValue());
+                section.setKbId(((Number) row[1]).intValue());
+                section.setSegment((String) row[2]);
+                section.setChunkIndex(((Number) row[3]).intValue());
+                if (row[4] instanceof java.sql.Timestamp) {
+                    section.setCreateTime(((java.sql.Timestamp) row[4]).toInstant());
+                } else if (row[4] instanceof java.util.Date) {
+                    section.setCreateTime(((java.util.Date) row[4]).toInstant());
+                }
+                results.add(section);
+            }
+
+            log.info("----> [单文档检索] 检索完成，共命中 {} 条相关片段", results.size());
+            return results;
+        } catch (Exception e) {
+            log.error("❌ [单文档检索] 发生异常: ", e);
             return new ArrayList<>();
         }
     }
