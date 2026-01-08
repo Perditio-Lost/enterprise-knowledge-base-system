@@ -58,13 +58,26 @@ public class OssController {
             log.info("开始上传文件到OSS: userId={}, filename={}, path={}", 
                     userId, file.getOriginalFilename(), path);
             
-            // 确保路径以/结尾
-            String folder = path.endsWith("/") ? path : path + "/";
+            // 根据路径类型确定文件名
+            String objectName;
+            if ("avatar".equals(path)) {
+                // 头像使用固定文件名: avatar/avatar-{userId}.png
+                objectName = "avatar/avatar-" + userId + ".png";
+            } else {
+                // 其他文件使用原始文件名或生成唯一文件名
+                String folder = path.endsWith("/") ? path : path + "/";
+                String originalFilename = file.getOriginalFilename();
+                String extension = originalFilename != null && originalFilename.contains(".") 
+                    ? originalFilename.substring(originalFilename.lastIndexOf(".")) 
+                    : "";
+                String fileName = java.util.UUID.randomUUID().toString() + extension;
+                objectName = folder + fileName;
+            }
             
-            // 上传文件到OSS
-            String fileUrl = ossUtil.uploadFile(file, folder);
+            // 使用指定文件名上传到OSS
+            String fileUrl = ossUtil.uploadFileWithName(file, objectName);
             
-            log.info("文件上传成功: userId={}, fileUrl={}", userId, fileUrl);
+            log.info("文件上传成功: userId={}, objectName={}, fileUrl={}", userId, objectName, fileUrl);
             
             return Result.success(fileUrl, "上传成功");
             

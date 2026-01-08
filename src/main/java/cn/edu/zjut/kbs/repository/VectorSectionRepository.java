@@ -2,6 +2,7 @@ package cn.edu.zjut.kbs.repository;
 
 import cn.edu.zjut.kbs.entity.VectorSection;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -27,6 +28,13 @@ public interface VectorSectionRepository extends JpaRepository<VectorSection, Lo
      * 查询指定知识库的所有向量片段
      */
     List<VectorSection> findByKbId(Integer kbId);
+
+    /**
+     * 删除指定知识库的所有向量片段（使用原生SQL避免映射问题）
+     */
+    @Modifying
+    @Query(value = "DELETE FROM vector_sections WHERE kb_id = :kbId", nativeQuery = true)
+    int deleteByKbId(@Param("kbId") Integer kbId);
 
     /**
      * 根据知识库ID推荐相似知识点

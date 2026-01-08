@@ -13,6 +13,7 @@ import ReviewManage from "@/views/ReviewManage.vue";
 import Audit from "@/views/Audit.vue";
 import AccountManage from "@/views/AccountManage.vue";
 import KnowledgeDetail from "@/views/KnowledgeDetail.vue";
+import KnowledgeManage from "@/views/KnowledgeManage.vue";
 
 
 const router = createRouter({
@@ -70,6 +71,10 @@ const router = createRouter({
                 {
                     path: '/app/audit',
                     component: Audit
+                },
+                {
+                    path: '/app/knowledge-manage',
+                    component: KnowledgeManage
                 },
                 {
                     path: '/app/review-manage',

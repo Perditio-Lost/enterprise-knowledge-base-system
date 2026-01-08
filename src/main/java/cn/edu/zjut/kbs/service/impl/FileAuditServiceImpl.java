@@ -8,6 +8,7 @@ import cn.edu.zjut.kbs.enums.RoleEnum;
 import cn.edu.zjut.kbs.repository.KnowledgeBaseRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeContentRepository;
 import cn.edu.zjut.kbs.repository.KnowledgeFileRepository;
+import cn.edu.zjut.kbs.repository.VectorSectionRepository;
 import cn.edu.zjut.kbs.service.FileAuditService;
 import cn.edu.zjut.kbs.service.VectorStorageService;
 import cn.edu.zjut.kbs.util.FileTmpUtil;
@@ -58,6 +59,9 @@ public class FileAuditServiceImpl implements FileAuditService {
     
     @Autowired
     private VectorStorageService vectorStorageService;
+    
+    @Autowired
+    private VectorSectionRepository vectorSectionRepository;
     
     @Autowired
     private cn.edu.zjut.kbs.repository.AccountRepository accountRepository;
@@ -304,12 +308,28 @@ public class FileAuditServiceImpl implements FileAuditService {
             }
         }
 
-        // 10. 异步向量化存储到 vector_sections（不阻塞审核流程）
-        log.info("开始异步向量化处理，知识库ID={}", savedKnowledgeBase.getId());
+        // 10. 向量化存储到 vector_sections
+        log.info("开始向量化处理，知识库ID={}", savedKnowledgeBase.getId());
         try {
-            // 直接调用 VectorStorageService 的方法
-            vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), correctedContent);
-            log.info("向量化存储完成，知识库ID={}", savedKnowledgeBase.getId());
+            if (isNewKnowledge) {
+                // 新知识：直接向量化当前内容
+                vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), correctedContent);
+                log.info("向量化存储完成（新知识），知识库ID={}", savedKnowledgeBase.getId());
+            } else {
+                // 已存在的知识：需要先删除旧向量，再用完整内容重新生成向量
+                log.info("检测到追加内容，需要更新向量存储...");
+                
+                // 使用原生 SQL 删除旧向量
+                int deletedCount = vectorSectionRepository.deleteByKbId(savedKnowledgeBase.getId());
+                log.info("已删除旧向量数据: kbId={}, 数量={}", savedKnowledgeBase.getId(), deletedCount);
+                
+                // 获取完整内容并重新向量化
+                KnowledgeContent fullContent = knowledgeContentRepository.findById(savedKnowledgeBase.getId()).orElse(null);
+                if (fullContent != null) {
+                    vectorStorageService.handleFileUpload(savedKnowledgeBase.getId().longValue(), fullContent.getContentCorrected());
+                    log.info("向量化存储完成（追加内容），知识库ID={}", savedKnowledgeBase.getId());
+                }
+            }
         } catch (Exception e) {
             // 向量化失败不影响主流程，只记录日志
             log.error("向量化存储失败，知识库ID={}，错误: {}", savedKnowledgeBase.getId(), e.getMessage(), e);

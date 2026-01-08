@@ -61,6 +61,11 @@
             <el-icon><Stamp /></el-icon>
             <span>知识审核</span>
           </el-menu-item>
+          <!-- TODO: 只有管理员和超管才能看到知识管理菜单 -->
+          <el-menu-item index="/app/knowledge-manage">
+            <el-icon><Management /></el-icon>
+            <span>知识管理</span>
+          </el-menu-item>
           <!-- TODO: 只有管理员和超管才能看到评论后台菜单 -->
           <el-menu-item index="/app/review-manage">
             <el-icon><ChatDotRound /></el-icon>
@@ -107,6 +112,7 @@
           <el-menu-item index="/app/upload"><el-icon><UploadFilled /></el-icon>上传贡献</el-menu-item>
           <!-- TODO: 移动端菜单也根据角色显示 -->
           <el-menu-item index="/app/audit"><el-icon><Stamp /></el-icon>知识审核</el-menu-item>
+          <el-menu-item index="/app/knowledge-manage"><el-icon><Management /></el-icon>知识管理</el-menu-item>
           <el-menu-item index="/app/review-manage"><el-icon><ChatDotRound /></el-icon>评论后台</el-menu-item>
           <el-menu-item index="/app/account-manage"><el-icon><User /></el-icon>账号管理</el-menu-item>
         </el-menu>
@@ -400,7 +406,7 @@ import { useRouter } from 'vue-router'
 import {
   Sunny, Moon,ChatDotRound,
   Odometer, Search, Share, UploadFilled, Stamp, User,
-  Star, Clock, Lock, View, Document, Files, Tickets, Camera
+  Star, Clock, Lock, View, Document, Files, Tickets, Camera, Management
 } from '@element-plus/icons-vue'
 import { ElMessage } from 'element-plus'
 import request from '@/api/request'
