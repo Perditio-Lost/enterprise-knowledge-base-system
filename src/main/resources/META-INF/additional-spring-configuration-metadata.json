@@ -1,0 +1,33 @@
+{
+  "properties": [
+    {
+      "name": "weather.url",
+      "type": "java.lang.String",
+      "description": "Description for weather.url."
+    },
+    {
+      "name": "weather.city",
+      "type": "java.lang.String",
+      "description": "Description for weather.city."
+    },
+    {
+      "name": "redis.timeout",
+      "type": "java.lang.Long",
+      "description": "Description for redis.timeout."
+    },
+    {
+      "name": "redis.timeunit",
+      "type": "java.util.concurrent.TimeUnit",
+      "description": "Description for redis.timeunit."
+    },
+    {
+      "name": "embedding.api-key",
+      "type": "java.lang.String",
+      "description": "Description for embedding.api-key."
+    },
+    {
+      "name": "ai.api-url",
+      "type": "java.lang.String",
+      "description": "Description for ai.api-url."
+    }
+  ] }
